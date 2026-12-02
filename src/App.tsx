@@ -1747,11 +1747,17 @@ export default function App() {
         setImageFile(fallbackUrl);
         return;
       }
+      if (activeSceneInfo?.sceneTitle?.toLowerCase().includes('nautiloid')) {
+        const fallbackUrl = '/assets/maps/nautiloid_barshift_uhd.webp';
+        console.log('[VTT] Auto-recovering Nautiloid from placeholder SVG to static file:', fallbackUrl);
+        setImageFile(fallbackUrl);
+        return;
+      }
     }
 
     if (imageStatus === 'failed' && imageFile && mapType === 'image') {
       console.warn('[VTT] Active battlemap failed to load:', imageFile);
-      // Auto-recovery for known maps (Coastal Keep, Three Moons Dungeon, Guildhouse & Tomb of Valin Sarnaster)
+      // Auto-recovery for known maps (Coastal Keep, Three Moons Dungeon, Nautiloid, Guildhouse & Tomb of Valin Sarnaster)
       if (isCoastalKeepSceneTitle(activeSceneInfo?.sceneTitle)) {
         const fallbackUrl = '/uploads/file-1792161751494-463331435.jpg';
         if (imageFile !== fallbackUrl) {
@@ -1764,6 +1770,14 @@ export default function App() {
         const fallbackUrl = '/uploads/file-1792161850867-913230359.jpg';
         if (imageFile !== fallbackUrl) {
           console.log('[VTT] Auto-recovering Three Moons Dungeon map with static file:', fallbackUrl);
+          setImageFile(fallbackUrl);
+          return;
+        }
+      }
+      if (activeSceneInfo?.sceneTitle?.toLowerCase().includes('nautiloid')) {
+        const fallbackUrl = '/assets/maps/nautiloid_barshift_uhd.webp';
+        if (imageFile !== fallbackUrl) {
+          console.log('[VTT] Auto-recovering Nautiloid map with static file:', fallbackUrl);
           setImageFile(fallbackUrl);
           return;
         }

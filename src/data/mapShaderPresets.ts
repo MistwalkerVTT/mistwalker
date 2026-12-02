@@ -26,6 +26,8 @@ export interface MapShaderPreset {
   spores: boolean;
   /** Enable chroma-keyed global ocean/moat water ripples & Voronoi caustics */
   globalWater?: boolean;
+  /** Enable chroma-keyed Astral Sea purple nebula drift & twinkling starfield */
+  globalAstral?: boolean;
   features: MapShaderFeature[];
 }
 
@@ -365,6 +367,114 @@ export const TOMB_OF_WAYWARD_SOULS_SHADER_PRESET: MapShaderPreset = {
   ]
 };
 
+export const NAUTILOID_SHADER_PRESET: MapShaderPreset = {
+  id: 'nautiloid-spelljammer',
+  name: 'Nautiloid (Astral Sea & Psionic Glow)',
+  spores: true,
+  globalWater: false,
+  globalAstral: true,
+  features: [
+    {
+      id: 'nautiloid-brine-pool-water',
+      label: 'Cargo Deck Brine Pool Caustics',
+      type: 'water',
+      enabled: true,
+      x: 55.4,
+      y: 52.1,
+      radius: 2.7,
+      aspect: 1.0,
+      color: '#67e8f9',
+      intensity: 1.15,
+      speed: 0.8,
+      opacity: 0.95,
+    },
+    {
+      id: 'nautiloid-brine-pool-shimmer',
+      label: 'Cargo Deck Brine Pool Sheen',
+      type: 'shimmer',
+      enabled: true,
+      x: 55.4,
+      y: 52.1,
+      radius: 2.6,
+      aspect: 1.0,
+      color: '#a5f3fc',
+      intensity: 0.9,
+      speed: 0.75,
+      opacity: 0.85,
+    },
+    {
+      id: 'nautiloid-command-helm',
+      label: 'Command Deck Spelljamming Helm',
+      type: 'pulse_glow',
+      enabled: true,
+      x: 78.6,
+      y: 10.6,
+      radius: 2.4,
+      aspect: 1.0,
+      color: '#c084fc',
+      intensity: 1.2,
+      speed: 0.9,
+      opacity: 0.9,
+    },
+    {
+      id: 'nautiloid-command-tank',
+      label: 'Command Deck Bow Tank',
+      type: 'shimmer',
+      enabled: true,
+      x: 92.2,
+      y: 9.8,
+      radius: 1.8,
+      aspect: 1.0,
+      color: '#67e8f9',
+      intensity: 0.95,
+      speed: 0.85,
+      opacity: 0.85,
+    },
+    {
+      id: 'nautiloid-observation-helm',
+      label: 'Observation Deck Psionic Console',
+      type: 'pulse_glow',
+      enabled: true,
+      x: 93.4,
+      y: 27.6,
+      radius: 2.2,
+      aspect: 1.0,
+      color: '#818cf8',
+      intensity: 1.05,
+      speed: 0.7,
+      opacity: 0.85,
+    },
+    {
+      id: 'nautiloid-battle-deck-tank',
+      label: 'Battle Deck Cyan Tank',
+      type: 'water',
+      enabled: true,
+      x: 36.1,
+      y: 32.5,
+      radius: 1.6,
+      aspect: 1.0,
+      color: '#67e8f9',
+      intensity: 1.0,
+      speed: 0.8,
+      opacity: 0.9,
+    },
+    {
+      id: 'nautiloid-upper-orb',
+      label: 'Upper Deck Psionic Orb',
+      type: 'pulse_glow',
+      enabled: true,
+      x: 44.8,
+      y: 12.6,
+      radius: 1.9,
+      aspect: 1.0,
+      color: '#5eead4',
+      intensity: 1.0,
+      speed: 0.8,
+      opacity: 0.85,
+    },
+  ],
+};
+
 export function isCoastalKeepSceneTitle(title?: string | null): boolean {
   if (!title) return false;
   return /coastal\s*keep|three\s*moons.*(vault|keep|upper|tower)/i.test(title);
@@ -400,6 +510,9 @@ export function getMapShaderPreset(
     if (url.includes('ch7_tomb_wayward_souls.webp') || url.includes('Tomb_Light_NoGrid_NoAssets_44x54_100ppi.webp') || url.includes('Tomb_Dark_NoGrid_NoAssets_44x54_100ppi.webp')) {
       return TOMB_OF_WAYWARD_SOULS_SHADER_PRESET;
     }
+    if (/nautiloid/i.test(url)) {
+      return NAUTILOID_SHADER_PRESET;
+    }
   }
 
   // 2. Scene title fallback (Coastal Keep / Upper Vault checked before generic Three Moons Dungeon)
@@ -415,6 +528,9 @@ export function getMapShaderPreset(
   }
   if (/tomb\s*of\s*wayward\s*souls/i.test(title)) {
     return TOMB_OF_WAYWARD_SOULS_SHADER_PRESET;
+  }
+  if (/nautiloid/i.test(title)) {
+    return NAUTILOID_SHADER_PRESET;
   }
 
   return null;

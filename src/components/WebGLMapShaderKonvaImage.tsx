@@ -43,6 +43,7 @@ const FS_SOURCE = `#version 300 es
   uniform float u_time;
   uniform int u_spores;
   uniform int u_globalWater;
+  uniform int u_globalAstral;
 
   uniform int u_featCount;
   uniform int u_featType[MAX_FEATS];
@@ -133,6 +134,20 @@ const FS_SOURCE = `#version 300 es
       uvSample += vec2(r1, r2) * 0.0012 * globalWaterMask;
     }
 
+    // Global Chroma-Keyed Astral Sea Nebula Mask (purple/magenta cosmic void, excluding neutral ship decks)
+    float globalAstralMask = 0.0;
+    if (u_globalAstral == 1) {
+      float astralScore = min(baseCol.r, baseCol.b) - baseCol.g * 0.92;
+      globalAstralMask = smoothstep(0.045, 0.14, astralScore);
+    }
+
+    if (globalAstralMask > 0.01) {
+      vec2 aUv = v_uv * aspectScale * 8.5;
+      float f1 = fbm(aUv + vec2(u_time * 0.045, -u_time * 0.032));
+      float f2 = fbm(aUv * 1.45 - vec2(u_time * 0.035, u_time * 0.028) + 3.7);
+      uvSample += (vec2(f1, f2) - 0.5) * 0.0028 * globalAstralMask;
+    }
+
     // --- Pass 1: UV Refraction / Ripple Displacement ---
     for (int i = 0; i < MAX_FEATS; i++) {
       if (i >= u_featCount) break;
@@ -183,6 +198,32 @@ const FS_SOURCE = `#version 300 es
       float c2 = voronoi(cUv * 1.25 - vec2(u_time * 0.14, -u_time * 0.16));
       float caustic = pow(clamp(1.0 - min(c1, c2), 0.0, 1.0), 3.4);
       accumAdd += vec3(0.55, 0.88, 1.0) * caustic * 0.28 * safeWater;
+    }
+    // Re-check displaced Astral Sea pixel isn't neutral ship hull/deck so ship edges stay razor-sharp
+    if (u_globalAstral == 1 && globalAstralMask > 0.01) {
+      float dispAstral = min(col.r, col.b) - col.g * 0.92;
+      float safeAstral = smoothstep(0.035, 0.12, dispAstral) * globalAstralMask;
+      col = mix(baseCol, col, safeAstral);
+
+      // Slow ethereal nebula cloud glow along bright cosmic filaments
+      vec2 nebUv = v_uv * aspectScale * 6.5 + vec2(u_time * 0.03, -u_time * 0.02);
+      float nebWave = fbm(nebUv);
+      float nebPulse = smoothstep(0.38, 0.82, nebWave) * (0.65 + 0.35 * sin(u_time * 0.55 + nebWave * 4.0));
+      float baseLum = luminance(col);
+      accumAdd += vec3(0.76, 0.36, 0.98) * nebPulse * smoothstep(0.10, 0.62, baseLum) * 0.24 * safeAstral;
+
+      // Subtle twinkling Astral Sea stars strictly in deep cosmic void
+      vec2 starGrid = v_uv * aspectScale * 54.0;
+      vec2 sCell = floor(starGrid);
+      vec2 sLocal = fract(starGrid) - 0.5;
+      float sRnd = hash21(sCell);
+      if (sRnd > 0.86) {
+        vec2 sOff = (vec2(hash21(sCell + 7.1), hash21(sCell + 19.4)) - 0.5) * 0.62;
+        float sDist = length(sLocal - sOff);
+        float twinkle = pow(0.5 + 0.5 * sin(u_time * (1.2 + sRnd * 2.4) + sRnd * 55.0), 3.0);
+        float star = smoothstep(0.085, 0.012, sDist) * twinkle * 0.68 * safeAstral;
+        accumAdd += mix(vec3(0.85, 0.78, 1.0), vec3(1.0, 0.96, 1.0), sRnd) * star;
+      }
     }
     float lum = luminance(col);
 
@@ -491,6 +532,7 @@ export const WebGLMapShaderKonvaImage: React.FC<WebGLMapShaderKonvaImageProps> =
       time: gl.getUniformLocation(prog, 'u_time'),
       spores: gl.getUniformLocation(prog, 'u_spores'),
       globalWater: gl.getUniformLocation(prog, 'u_globalWater'),
+      globalAstral: gl.getUniformLocation(prog, 'u_globalAstral'),
       featCount: gl.getUniformLocation(prog, 'u_featCount'),
       featType: gl.getUniformLocation(prog, 'u_featType'),
       featGeom: gl.getUniformLocation(prog, 'u_featGeom'),
@@ -535,6 +577,7 @@ export const WebGLMapShaderKonvaImage: React.FC<WebGLMapShaderKonvaImageProps> =
       gl.uniform1f(uLoc.time, simTime);
       gl.uniform1i(uLoc.spores, curPreset.spores ? 1 : 0);
       gl.uniform1i(uLoc.globalWater, curPreset.globalWater ? 1 : 0);
+      gl.uniform1i(uLoc.globalAstral, curPreset.globalAstral ? 1 : 0);
       gl.uniform1i(uLoc.featCount, active.length);
       gl.uniform1iv(uLoc.featType, types);
       gl.uniform4fv(uLoc.featGeom, geom);
