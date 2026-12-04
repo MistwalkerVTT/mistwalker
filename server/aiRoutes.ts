@@ -3,6 +3,13 @@ import express from "express";
 import { GoogleGenAI, createPartFromUri } from "@google/genai";
 import { generateCinematicBattlemap, generateArchitecturalBattlemap } from "./proceduralMapEngine";
 import { sanitizeMonsterStringList } from "../src/services/roomMonsterExtractor";
+import {
+  initOfflineReserve,
+  searchOfflineReserveItems,
+  searchOfflineReserveMonsters,
+  searchOfflineReserveRules,
+  searchOfflineReserveSpells
+} from "./offlineReserveBridge";
 import fs from "fs";
 import path from "path";
 
@@ -1802,6 +1809,48 @@ async function buildDndRagContext(
   const allNameTerms = [...new Set([...quotedTerms, ...capitalizedWords])];
 
   const fetchPromises: Promise<void>[] = [];
+
+  // ── Offline Reserve First (918 Spells, 6,129 Monsters, 2,643 Items, 70 Rules — instant, 2014+2024) ──
+  await initOfflineReserve().catch(() => {});
+  for (const term of allNameTerms.slice(0, 4)) {
+    const reserveSpells = searchOfflineReserveSpells(term, 1);
+    for (const s of reserveSpells) {
+      if (!ragBlocks.some((b) => b.includes(`=== SPELL: ${s.name}`))) {
+        ragBlocks.push(
+          `=== SPELL: ${s.name} (Offline Reserve) ===\nLevel ${s.level} ${s.school} | ${s.castingTime} | ${s.range} | ${s.components} | ${s.duration}\nClasses: ${(s.classes || []).join(', ')}\n${s.description.slice(0, 800)}`
+        );
+      }
+    }
+    const reserveMonsters = searchOfflineReserveMonsters(term, 1, 1).monsters;
+    for (const m of reserveMonsters) {
+      if (m.name.toLowerCase() === term.toLowerCase() || (monsterPatterns.test(searchText) && !ragBlocks.some((b) => b.includes(m.name)))) {
+        const traitStr = (m.traits || []).slice(0, 3).map((t) => `${t.name}: ${t.description}`).join('\n');
+        const actStr = (m.actions || []).slice(0, 4).map((a) => `${a.name}: ${a.description}`).join('\n');
+        ragBlocks.push(
+          `=== MONSTER (Offline Reserve): ${m.name} ===\n${m.size} ${m.type} | CR ${m.challenge} | AC ${m.ac} | HP ${m.hp} | Speed ${m.speed}\nSTR ${m.str} DEX ${m.dex} CON ${m.con} INT ${m.int} WIS ${m.wis} CHA ${m.cha}\n${traitStr}\n${actStr}`.slice(0, 1200)
+        );
+      }
+    }
+    if (itemPatterns.test(searchText)) {
+      const reserveItems = searchOfflineReserveItems(term, 1);
+      for (const it of reserveItems) {
+        if (!ragBlocks.some((b) => b.includes(it.name))) {
+          ragBlocks.push(
+            `=== ITEM (Offline Reserve): ${it.name} ===\n${it.category}${it.rarity ? ` (${it.rarity})` : ''}${it.requiresAttunement ? ' • Requires Attunement' : ''}\n${it.description.slice(0, 700)}`
+          );
+        }
+      }
+    }
+  }
+  if (conditionPatterns.test(searchText)) {
+    const condMatch = searchText.match(conditionPatterns);
+    if (condMatch) {
+      const ruleHits = searchOfflineReserveRules(condMatch[1], 2);
+      for (const r of ruleHits) {
+        ragBlocks.push(`=== RULE/CONDITION (Offline Reserve): ${r.name} ===\n${r.description.slice(0, 700)}`);
+      }
+    }
+  }
 
   // ── Spells ────────────────────────────────────────────────────────────────────
   if (spellPatterns.test(searchText) || allNameTerms.length > 0) {

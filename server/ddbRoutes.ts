@@ -23,8 +23,23 @@ import {
 } from './ddbCampaignService';
 import { DdbGameLogDaemon } from './ddbGameLogDaemon';
 import { DdbDiceRollEvent } from '../src/types/dice';
+import {
+  getOfflineReserveCatalog,
+  getOfflineReserveMonsters,
+  getOfflineReserveStatus,
+  initOfflineReserve,
+  searchOfflineReserveItems,
+  searchOfflineReserveMonsters,
+  searchOfflineReserveRules,
+  searchOfflineReserveSpells
+} from './offlineReserveBridge';
 
 export const ddbRouter = Router();
+
+// Warm the shared ForgeBeyond Offline Reserve (local disk -> private cloud -> Railway API) on startup
+initOfflineReserve().catch((err) => {
+  console.warn('[DdbRoutes] Offline reserve startup warm warning:', err?.message || err);
+});
 
 
 
@@ -33,14 +48,97 @@ ddbRouter.get('/status', (req: Request, res: Response) => {
   const token = getCobaltToken();
   const dmToken = getDmCobaltToken();
   const cached = loadCachedCompendium();
+  const reserveStatus = getOfflineReserveStatus();
 
   res.json({
     hasToken: !!token && token.length > 20,
     tokenPreview: token ? `${token.slice(0, 4)}...${token.slice(-4)}` : null,
     hasDmToken: !!dmToken && dmToken.length > 20,
     dmTokenPreview: dmToken ? `${dmToken.slice(0, 4)}...${dmToken.slice(-4)}` : null,
-    totalCachedMonsters: cached.length,
-    booksAvailable: DDB_SUPPORTED_BOOKS.length
+    totalCachedMonsters: Math.max(cached.length, reserveStatus.counts.monsters),
+    booksAvailable: DDB_SUPPORTED_BOOKS.length,
+    offlineReserve: reserveStatus
+  });
+});
+
+// ============================================================================
+// SHARED OFFLINE RESERVE ROUTES (6,129 Monsters, 918 Spells, 2,643 Items, Rules)
+// ============================================================================
+ddbRouter.get('/offline-reserve/status', async (_req: Request, res: Response) => {
+  await initOfflineReserve();
+  res.json(getOfflineReserveStatus());
+});
+
+ddbRouter.post('/offline-reserve/refresh', async (_req: Request, res: Response) => {
+  await initOfflineReserve(true);
+  res.json(getOfflineReserveStatus());
+});
+
+ddbRouter.get('/offline-reserve/monsters', async (req: Request, res: Response) => {
+  await initOfflineReserve();
+  const { q = '', page = '1', limit = '50', cr, maxCr, type, size } = req.query;
+  const result = searchOfflineReserveMonsters(
+    typeof q === 'string' ? q : '',
+    parseInt(String(page), 10) || 1,
+    parseInt(String(limit), 10) || 50,
+    {
+      cr: typeof cr === 'string' ? cr : undefined,
+      maxCr: typeof maxCr === 'string' ? parseFloat(maxCr) : undefined,
+      type: typeof type === 'string' ? type : undefined,
+      size: typeof size === 'string' ? size : undefined
+    }
+  );
+  res.json(result);
+});
+
+ddbRouter.get('/offline-reserve/spells', async (req: Request, res: Response) => {
+  await initOfflineReserve();
+  const { q = '', limit = '50', level, className } = req.query;
+  const spells = searchOfflineReserveSpells(
+    typeof q === 'string' ? q : '',
+    Math.min(500, Math.max(1, parseInt(String(limit), 10) || 50)),
+    typeof level === 'string' && level !== '' ? parseInt(level, 10) : undefined,
+    typeof className === 'string' ? className : undefined
+  );
+  res.json({ total: spells.length, spells });
+});
+
+ddbRouter.get('/offline-reserve/items', async (req: Request, res: Response) => {
+  await initOfflineReserve();
+  const { q = '', limit = '50', category } = req.query;
+  const items = searchOfflineReserveItems(
+    typeof q === 'string' ? q : '',
+    Math.min(500, Math.max(1, parseInt(String(limit), 10) || 50)),
+    typeof category === 'string' ? category : undefined
+  );
+  res.json({ total: items.length, items });
+});
+
+ddbRouter.get('/offline-reserve/rules', async (req: Request, res: Response) => {
+  await initOfflineReserve();
+  const { q = '', limit = '100', category } = req.query;
+  const rules = searchOfflineReserveRules(
+    typeof q === 'string' ? q : '',
+    Math.min(200, Math.max(1, parseInt(String(limit), 10) || 100)),
+    typeof category === 'string' ? category : undefined
+  );
+  res.json({ total: rules.length, rules });
+});
+
+ddbRouter.get('/offline-reserve/compendium', async (_req: Request, res: Response) => {
+  await initOfflineReserve();
+  const cat = getOfflineReserveCatalog();
+  res.json({
+    syncedAt: cat.syncedAt,
+    sourceOrigin: cat.sourceOrigin,
+    counts: getOfflineReserveStatus().counts,
+    species: cat.species,
+    classes: cat.classes,
+    backgrounds: cat.backgrounds,
+    feats: cat.feats,
+    spells: cat.spells,
+    items: cat.items,
+    rules: cat.rules
   });
 });
 
@@ -64,10 +162,19 @@ ddbRouter.get('/books', (req: Request, res: Response) => {
   res.json({ books: booksWithStatus });
 });
 
-// GET /api/ddb/compendium - Query cached compendium
-ddbRouter.get('/compendium', (req: Request, res: Response) => {
+// GET /api/ddb/compendium - Query cached compendium (merged with 6,129-monster Offline Reserve)
+ddbRouter.get('/compendium', async (req: Request, res: Response) => {
   const { search, book, cr, page = '1', limit = '50' } = req.query;
-  let monsters = loadCachedCompendium();
+  const localCached = loadCachedCompendium();
+  const reserveMonsters = getOfflineReserveMonsters();
+
+  let monsters: Monster[];
+  if (reserveMonsters.length > 0) {
+    const seen = new Set(localCached.map((m) => m.name.toLowerCase()));
+    monsters = [...localCached, ...reserveMonsters.filter((m) => !seen.has(m.name.toLowerCase()))];
+  } else {
+    monsters = localCached;
+  }
 
   if (search && typeof search === 'string') {
     const q = search.toLowerCase().trim();
@@ -130,13 +237,30 @@ ddbRouter.post('/sync-book', async (req: Request, res: Response) => {
   }
 });
 
-// GET /api/ddb/search - Live search all 6,000+ monsters across D&D Beyond
+// GET /api/ddb/search - Offline-first search across all 6,129+ archived D&D Beyond monsters (instant, zero rate limits)
 ddbRouter.get('/search', async (req: Request, res: Response) => {
   const { q = '', page = '1', limit = '24', cr, type, size } = req.query;
 
   try {
     const pageNum = Math.max(1, parseInt(page as string, 10) || 1);
     const takeNum = Math.min(50, Math.max(1, parseInt(limit as string, 10) || 24));
+
+    // 1. Prefer local/shared Offline Reserve (6,129 monsters, <5ms, works even if Cobalt expires)
+    await initOfflineReserve();
+    const reserveStatus = getOfflineReserveStatus();
+    if (reserveStatus.counts.monsters > 0) {
+      const offlineResult = searchOfflineReserveMonsters(typeof q === 'string' ? q : '', pageNum, takeNum, {
+        cr: typeof cr === 'string' ? cr : undefined,
+        type: typeof type === 'string' ? type : undefined,
+        size: typeof size === 'string' ? size : undefined
+      });
+      return res.json({
+        ...offlineResult,
+        source: `offline-reserve:${reserveStatus.sourceOrigin}`
+      });
+    }
+
+    // 2. Fallback to live D&D Beyond search if offline reserve is unavailable
     const result = await searchDdbLive(typeof q === 'string' ? q : '', pageNum, takeNum);
 
     let filtered = result.monsters;
