@@ -8817,36 +8817,49 @@ export default function PlayerView() {
                     </button>
 
                     {/* Individual Vision Status Badge */}
-                    {visionConfig.enabled && visionConfig.visionMode === 'individual' && stationMode !== 'tv_table' && (
-                      <div
-                        className={`w-full flex items-center rounded-xl border ${
-                          isIndividualVisionActive
-                            ? 'bg-indigo-950/50 border-indigo-500/40 text-indigo-200'
-                            : 'bg-amber-950/50 border-amber-500/40 text-amber-200'
-                        } ${isFull ? 'px-2.5 py-2 gap-2 text-[11px] font-mono' : 'p-2.5 justify-center'}`}
-                        title={
-                          isIndividualVisionActive && claimedVisionInfo
-                            ? `Individual Vision (${sceneLightLevel === 'bright' ? 'Bright Light' : sceneLightLevel === 'dim' ? 'Dim Light' : 'Darkness'}): ${claimedVisionInfo.effectiveRadiusFt} ft (${claimedVisionInfo.label})${claimedToken?.torchLit ? ' + Torch (40 ft)' : ''}`
-                            : 'Individual Vision is enabled — claim your character token to see from your own sight range'
-                        }
-                      >
-                        <Eye className={`w-4 h-4 shrink-0 ${isIndividualVisionActive ? 'text-indigo-400' : 'text-amber-400'}`} />
-                        {isFull && (
-                          <div className="flex flex-col flex-1 min-w-0">
-                            <span className="font-bold truncate">
-                              {isIndividualVisionActive
-                                ? `Individual • ${claimedVisionInfo?.effectiveRadiusFt ?? 15} ft`
-                                : 'Claim Hero for Vision'}
-                            </span>
-                            {isIndividualVisionActive && claimedVisionInfo && (
-                              <span className="text-[9px] text-indigo-300/80 truncate">
-                                {sceneLightLevel === 'bright' ? '☀️ Bright' : sceneLightLevel === 'dim' ? '🌆 Dim' : '🌑 Dark'} • {claimedVisionInfo.label}{claimedToken?.torchLit ? ' • 🔥 Torch 40ft' : ''}
+                    {visionConfig.enabled && visionConfig.visionMode === 'individual' && stationMode !== 'tv_table' && (() => {
+                      const hasTorch = Boolean(claimedToken?.torchLit);
+                      const hasGlow = Boolean((claimedToken as any)?.glowLight);
+                      const baseEffectiveFt = claimedVisionInfo?.effectiveRadiusFt ?? 15;
+                      const displayRangeFt = (hasTorch || hasGlow) ? Math.max(baseEffectiveFt, TORCH_LIGHT_RADIUS_FT) : baseEffectiveFt;
+                      const lightLabel = sceneLightLevel === 'bright' ? '☀️ Bright' : sceneLightLevel === 'dim' ? '🌆 Dim' : '🌑 Dark';
+                      return (
+                        <div
+                          className={`w-full flex items-center rounded-xl border ${
+                            isIndividualVisionActive
+                              ? hasTorch
+                                ? 'bg-orange-950/45 border-orange-500/45 text-orange-100'
+                                : 'bg-indigo-950/50 border-indigo-500/40 text-indigo-200'
+                              : 'bg-amber-950/50 border-amber-500/40 text-amber-200'
+                          } ${isFull ? 'px-2.5 py-2 gap-2 text-[11px] font-mono' : 'p-2.5 justify-center'}`}
+                          title={
+                            isIndividualVisionActive && claimedVisionInfo
+                              ? `Individual Vision (${sceneLightLevel === 'bright' ? 'Bright Light' : sceneLightLevel === 'dim' ? 'Dim Light' : 'Darkness'}): ${displayRangeFt} ft (${claimedVisionInfo.label})${hasTorch ? ' + Torch (40 ft)' : ''}${hasGlow ? ' + Glow Light (40 ft)' : ''}`
+                              : 'Individual Vision is enabled — claim your character token to see from your own sight range'
+                          }
+                        >
+                          {hasTorch && isIndividualVisionActive ? (
+                            <Flame className="w-4 h-4 shrink-0 text-orange-400 animate-pulse" />
+                          ) : (
+                            <Eye className={`w-4 h-4 shrink-0 ${isIndividualVisionActive ? 'text-indigo-400' : 'text-amber-400'}`} />
+                          )}
+                          {isFull && (
+                            <div className="flex flex-col flex-1 min-w-0">
+                              <span className="font-bold truncate">
+                                {isIndividualVisionActive
+                                  ? `Individual • ${displayRangeFt} ft${hasTorch ? ' 🔥' : ''}`
+                                  : 'Claim Hero for Vision'}
                               </span>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                    )}
+                              {isIndividualVisionActive && claimedVisionInfo && (
+                                <span className={`text-[9px] truncate ${hasTorch ? 'text-orange-200/85' : 'text-indigo-300/80'}`}>
+                                  {hasTorch ? `🔥 Torch 40ft • ${lightLabel}` : `${lightLabel} • ${claimedVisionInfo.label}`}
+                                </span>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()}
 
                     {/* Glow Light toggle (Stavros) */}
                     {claimedToken && (/stavros/i.test(claimedToken.name || '') || (claimedToken as any).canGlowLight) && (
