@@ -2,6 +2,14 @@ export type HandoutCategory = 'letter' | 'riddle' | 'puzzle' | 'secret' | 'prop'
 
 export type HandoutThemeStyle = 'parchment' | 'stone_tablet' | 'royal_decree' | 'arcane_tome' | 'dark_obsidian';
 
+export interface HandoutRecipientOption {
+  name: string;
+  playerName?: string;
+  avatarUrl?: string;
+  classLevel?: string;
+  isOnMap?: boolean;
+}
+
 export interface HandoutItem {
   id: string;
   title: string;

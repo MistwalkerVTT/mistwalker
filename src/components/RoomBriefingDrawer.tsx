@@ -34,7 +34,8 @@ import {
 import ReactMarkdown from 'react-markdown';
 import { RoomAnnotation, ChapterPdfDigest } from '../types';
 import { Monster } from '../types/monster';
-import type { HandoutItem } from '../types/handout';
+import type { HandoutItem, HandoutRecipientOption } from '../types/handout';
+import { HandoutDeliveryDialog } from './HandoutsJournalSystem';
 import { HazardType, HazardSeverity, HAZARD_PRESETS } from '../types/hazard';
 import { AlertTriangle, Flame } from 'lucide-react';
 import { updateRoomAnnotation } from '../lib/updateRoomAnnotation';
@@ -99,7 +100,12 @@ export interface RoomBriefingDrawerProps {
   onUpdateDigest?: (updatedDigest: ChapterPdfDigest) => Promise<void> | void;
   onRedrawPolygon?: (room: RoomAnnotation) => void;
   chapterHandouts?: HandoutItem[];
-  onPresentHandout?: (item: HandoutItem) => void;
+  recipientOptions?: HandoutRecipientOption[];
+  onPresentHandout?: (
+    item: HandoutItem,
+    targetCharacterNames?: string[],
+    options?: { silent?: boolean }
+  ) => void;
 }
 
 export const RoomBriefingDrawer: React.FC<RoomBriefingDrawerProps> = ({
@@ -125,9 +131,11 @@ export const RoomBriefingDrawer: React.FC<RoomBriefingDrawerProps> = ({
   onUpdateDigest,
   onRedrawPolygon,
   chapterHandouts = [],
+  recipientOptions = [],
   onPresentHandout
 }) => {
   const [activeRoom, setActiveRoom] = useState<RoomAnnotation | null>(room);
+  const [deliveringRoomHandout, setDeliveringRoomHandout] = useState<HandoutItem | null>(null);
   const [drawerTab, setDrawerTab] = useState<'room' | 'flow'>(initialTab);
   const [isEditMode, setIsEditMode] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -1504,11 +1512,11 @@ export const RoomBriefingDrawer: React.FC<RoomBriefingDrawerProps> = ({
                           {onPresentHandout && (
                             <button
                               type="button"
-                              onClick={() => onPresentHandout(handout)}
+                              onClick={() => setDeliveringRoomHandout(handout)}
                               className="px-2 py-0.5 rounded bg-indigo-600 hover:bg-indigo-500 text-white text-[10px] font-mono font-bold shrink-0 transition-colors cursor-pointer"
-                              title="Broadcast directly to all players' screens"
+                              title="Deliver to all players or select specific players"
                             >
-                              Present to Table
+                              Deliver ▾
                             </button>
                           )}
                         </div>
@@ -2700,6 +2708,15 @@ export const RoomBriefingDrawer: React.FC<RoomBriefingDrawerProps> = ({
             </div>
           </div>
         </div>
+      )}
+
+      {deliveringRoomHandout && onPresentHandout && (
+        <HandoutDeliveryDialog
+          handout={deliveringRoomHandout}
+          recipientOptions={recipientOptions}
+          onClose={() => setDeliveringRoomHandout(null)}
+          onDeliver={(h, targets, opts) => onPresentHandout(h, targets, opts)}
+        />
       )}
     </div>
   );

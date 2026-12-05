@@ -217,7 +217,7 @@ import {
   HandoutsJournalModal,
   HandoutSpotlightModal
 } from './components/HandoutsJournalSystem';
-import { HandoutItem } from './types/handout';
+import { HandoutItem, HandoutRecipientOption } from './types/handout';
 import {
   useAudioMixerJukebox,
   AudioMixerJukeboxModal,
@@ -2088,6 +2088,7 @@ export default function App() {
     deleteQuest,
     addOrUpdateJournalEntry,
     deleteJournalEntry,
+    emitFullSync: emitFullHandoutsSync,
     handleRemoteSync: handleRemoteHandoutsSync,
     handleRemotePresent: handleRemoteHandoutPresent,
     handleRemoteRiddleGuess: handleRemoteHandoutRiddleGuess
@@ -2099,6 +2100,61 @@ export default function App() {
     chapterHandouts: activeChapterHandouts,
     onPersistHandouts: handlePersistChapterHandouts
   });
+
+  const emitFullHandoutsSyncRef = useRef(emitFullHandoutsSync);
+  useEffect(() => {
+    emitFullHandoutsSyncRef.current = emitFullHandoutsSync;
+  }, [emitFullHandoutsSync]);
+
+  const handoutRecipientOptions = useMemo<HandoutRecipientOption[]>(() => {
+    const map = new Map<string, HandoutRecipientOption>();
+    const mapTokens = tokens.filter(
+      (t) =>
+        !t.isCondition &&
+        (t.isPlayer === true || t.category === 'character' || (!t.isMonster && t.category !== 'monster'))
+    );
+    const onMapNames = new Set(
+      mapTokens.map((t) => (t.name || '').trim().toLowerCase()).filter(Boolean)
+    );
+
+    (compendiumCharacters || []).forEach((c) => {
+      const cleanName = (c.name || '').trim();
+      if (!cleanName) return;
+      const key = cleanName.toLowerCase();
+      map.set(key, {
+        name: cleanName,
+        playerName: c.playerName,
+        avatarUrl: c.avatarUrl,
+        classLevel: c.classLevel,
+        isOnMap: onMapNames.has(key)
+      });
+    });
+
+    mapTokens.forEach((t) => {
+      const cleanName = (t.name || '').trim();
+      if (!cleanName) return;
+      const key = cleanName.toLowerCase();
+      const existing = map.get(key);
+      if (existing) {
+        map.set(key, {
+          ...existing,
+          avatarUrl: existing.avatarUrl || t.imageUrl || (t as any).url,
+          isOnMap: true
+        });
+      } else {
+        map.set(key, {
+          name: cleanName,
+          avatarUrl: t.imageUrl || (t as any).url,
+          isOnMap: true
+        });
+      }
+    });
+
+    return Array.from(map.values()).sort((a, b) => {
+      if (Boolean(a.isOnMap) !== Boolean(b.isOnMap)) return a.isOnMap ? -1 : 1;
+      return a.name.localeCompare(b.name);
+    });
+  }, [compendiumCharacters, tokens]);
 
   // Stand-Alone Soundboard & Ambient Audio Mixer (Jukebox & Spatial 2D Audio)
   const [showAudioMixerModal, setShowAudioMixerModal] = useState(false);
@@ -2715,6 +2771,7 @@ export default function App() {
           });
         }
       }
+      emitFullHandoutsSyncRef.current?.();
     });
 
     let pendingRemoteMoveRafId: number | null = null;
@@ -13659,6 +13716,7 @@ export default function App() {
         })()}
         availableMonsters={compendiumMonsters}
         chapterHandouts={activeChapterHandouts.length > 0 ? activeChapterHandouts : partyHandouts}
+        recipientOptions={handoutRecipientOptions}
         onPresentHandout={presentHandoutToTable}
         onSpawnMonsterToken={handleSpawnMonsterToken}
         initialTab={drawerInitialTab}
@@ -14030,6 +14088,7 @@ export default function App() {
         role="dm"
         currentCharacterName="Dungeon Master"
         partyCharacters={compendiumCharacters}
+        recipientOptions={handoutRecipientOptions}
         handouts={partyHandouts}
         quests={partyQuests}
         journalEntries={partyJournalEntries}
@@ -14053,7 +14112,10 @@ export default function App() {
         handouts={partyHandouts}
         role="dm"
         currentCharacterName="Dungeon Master"
+        recipientOptions={handoutRecipientOptions}
         onDismiss={() => presentHandoutToTable(null)}
+        onPresentToPlayers={presentHandoutToTable}
+        onUpdateHandout={addOrUpdateHandout}
         onUpdatePresentation={(patch) => {
           if (!activeHandoutPresentation) return;
           presentHandoutToTable(activeHandoutPresentation.handoutId, patch);

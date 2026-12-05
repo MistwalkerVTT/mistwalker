@@ -2884,6 +2884,14 @@ export default function PlayerView() {
     const params = new URLSearchParams(window.location.search);
     return params.get('arena') === '1' || params.get('arena') === 'true';
   });
+  // Only identify as a specific character for private handouts when in remote_player mode with a claimed token.
+  // Shared TV tables and unclaimed viewers only receive "All Players" handouts.
+  const handoutCharacterIdentity = useMemo(() => {
+    if (stationMode === 'tv_table') return undefined;
+    const found = tokens.find((t) => t.id === claimedTokenId);
+    return found?.name?.trim() || undefined;
+  }, [stationMode, tokens, claimedTokenId]);
+
   const {
     handouts: partyHandouts,
     quests: partyQuests,
@@ -2905,7 +2913,7 @@ export default function PlayerView() {
     handleRemoteRiddleGuess: handleRemoteHandoutRiddleGuess
   } = useHandoutsJournalSystem({
     role: 'player',
-    currentCharacterName: activeClaimedName,
+    currentCharacterName: handoutCharacterIdentity,
     socketRef
   });
 
@@ -11280,7 +11288,8 @@ export default function PlayerView() {
         isOpen={showHandoutsJournalModal}
         onClose={() => setShowHandoutsJournalModal(false)}
         role="player"
-        currentCharacterName={activeClaimedName}
+        currentAuthorName={activeClaimedName}
+        currentCharacterName={handoutCharacterIdentity}
         partyCharacters={compendiumCharacters}
         handouts={partyHandouts}
         quests={partyQuests}
@@ -11300,7 +11309,7 @@ export default function PlayerView() {
         presentation={activeHandoutPresentation}
         handouts={partyHandouts}
         role="player"
-        currentCharacterName={activeClaimedName}
+        currentCharacterName={handoutCharacterIdentity}
         onDismiss={dismissHandoutPresentation}
         onUpdatePresentation={() => {}}
         onSubmitRiddleGuess={submitRiddleGuess}
