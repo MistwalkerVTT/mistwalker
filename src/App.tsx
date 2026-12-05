@@ -671,7 +671,8 @@ export default function App() {
     ambientLight: false,
     dmPreviewMode: false,
     showDoorBadges: false,
-    visionMode: 'shared'
+    visionMode: 'shared',
+    lightLevel: 'darkness'
   });
   const [selectedTokenIds, setSelectedTokenIds] = useState<string[]>([]);
   const selectedTokenIdsRef = useRef<string[]>([]);

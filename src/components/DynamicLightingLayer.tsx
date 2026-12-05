@@ -12,7 +12,7 @@ import {
   isLineOfSightBlocked,
   isWallOccluding
 } from '../lib/visionEngine';
-import { resolveCharacterVisionRadiusFt, TORCH_LIGHT_RADIUS_FT } from '../lib/characterVision';
+import { resolveCharacterVisionRadiusFt, resolveSceneLightLevel, applyLightLevelToVisionFt, TORCH_LIGHT_RADIUS_FT } from '../lib/characterVision';
 import { unionFlatPolygons } from '../lib/polygonClippingService';
 
 interface DynamicLightingLayerProps {
@@ -195,6 +195,7 @@ export const DynamicLightingLayer: React.FC<DynamicLightingLayerProps> = React.m
     if (!visionConfig.enabled) return prevVisionSourcesRef.current.list.length === 0 ? prevVisionSourcesRef.current.list : [];
 
     const isIndividualMode = visionConfig.visionMode === 'individual';
+    const sceneLightLevel = resolveSceneLightLevel(visionConfig);
 
     // Monster tokens strictly do NOT get vision and never pierce or remove fog of war
     const allPlayerVisionTokens = tokens.filter((t) => {
@@ -220,9 +221,10 @@ export const DynamicLightingLayer: React.FC<DynamicLightingLayerProps> = React.m
 
     const sources: VisionSource[] = [];
     for (const t of activeVisionTokens) {
-      const visionFeet = isIndividualMode
+      const baseVisionFeet = isIndividualMode
         ? resolveCharacterVisionRadiusFt(t, characters)
         : (typeof t.visionRadius === 'number' ? t.visionRadius : 60);
+      const visionFeet = applyLightLevelToVisionFt(baseVisionFeet, sceneLightLevel);
       if (visionFeet <= 0) continue;
       const radiusPx = (visionFeet / 5) * gridSize;
       const angle = t.visionAngle !== undefined ? t.visionAngle : 360;
@@ -313,7 +315,8 @@ export const DynamicLightingLayer: React.FC<DynamicLightingLayerProps> = React.m
               const tX = t.x + ((t.size || 1) * gridSize) / 2;
               const tY = t.y + ((t.size || 1) * gridSize) / 2;
               const dist = Math.hypot(tX - tx, tY - ty);
-              const vFt = isIndividualMode ? resolveCharacterVisionRadiusFt(t, characters) : (t.visionRadius || 60);
+              const baseVFt = isIndividualMode ? resolveCharacterVisionRadiusFt(t, characters) : (t.visionRadius || 60);
+              const vFt = applyLightLevelToVisionFt(baseVFt, sceneLightLevel);
               const maxRange = ((vFt / 5) * gridSize) + 60;
               if (dist > maxRange) return false;
               return !isLineOfSightBlocked({ x: tX, y: tY }, { x: tx, y: ty }, walls);
@@ -345,7 +348,7 @@ export const DynamicLightingLayer: React.FC<DynamicLightingLayerProps> = React.m
     }
     prevVisionSourcesRef.current = { sig, list: sources };
     return sources;
-  }, [precomputedVisionSources, tokens, characters, selectedTokenId, gridSize, visionConfig.enabled, visionConfig.visionMode, visionConfig.dmPreviewMode, isPlayerView, claimedTokenId, animatedFeatures, mapDimensions, walls, reveals, polygonReveals]);
+  }, [precomputedVisionSources, tokens, characters, selectedTokenId, gridSize, visionConfig.enabled, visionConfig.visionMode, visionConfig.dmPreviewMode, visionConfig.lightLevel, visionConfig.ambientLight, isPlayerView, claimedTokenId, animatedFeatures, mapDimensions, walls, reveals, polygonReveals]);
 
   // Compute 2D visibility polygons via raycasting
   const activeFovPolygons: VisibilityPolygon[] = useMemo(() => {
@@ -648,15 +651,32 @@ export const DynamicLightingLayer: React.FC<DynamicLightingLayerProps> = React.m
         scratchCtx.closePath();
         scratchCtx.clip();
 
+        const isLightEmitter = fov.sourceId.startsWith('glow-') || fov.sourceId.startsWith('torch-');
+        const activeLightLevel = resolveSceneLightLevel(visionConfig);
         const fovGrad = scratchCtx.createRadialGradient(cx, cy, 0, cx, cy, maxR);
-        fovGrad.addColorStop(0, 'rgba(255, 255, 255, 1)');
-        fovGrad.addColorStop(0.35, 'rgba(255, 255, 255, 1)');
-        fovGrad.addColorStop(0.52, `rgba(255, 255, 255, ${Math.min(1, dimMultiplier * 1.65)})`);
-        fovGrad.addColorStop(0.68, `rgba(255, 255, 255, ${dimMultiplier})`);
-        fovGrad.addColorStop(0.80, `rgba(255, 255, 255, ${dimMultiplier * 0.60})`);
-        fovGrad.addColorStop(0.90, `rgba(255, 255, 255, ${dimMultiplier * 0.25})`);
-        fovGrad.addColorStop(0.96, `rgba(255, 255, 255, ${dimMultiplier * 0.06})`);
-        fovGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+        if (activeLightLevel === 'bright' || isLightEmitter) {
+          fovGrad.addColorStop(0, 'rgba(255, 255, 255, 1)');
+          fovGrad.addColorStop(0.75, 'rgba(255, 255, 255, 1)');
+          fovGrad.addColorStop(0.90, 'rgba(255, 255, 255, 0.72)');
+          fovGrad.addColorStop(0.97, 'rgba(255, 255, 255, 0.20)');
+          fovGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+        } else if (activeLightLevel === 'dim') {
+          fovGrad.addColorStop(0, 'rgba(255, 255, 255, 0.85)');
+          fovGrad.addColorStop(0.50, 'rgba(255, 255, 255, 0.78)');
+          fovGrad.addColorStop(0.75, 'rgba(255, 255, 255, 0.55)');
+          fovGrad.addColorStop(0.90, 'rgba(255, 255, 255, 0.24)');
+          fovGrad.addColorStop(0.97, 'rgba(255, 255, 255, 0.06)');
+          fovGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+        } else {
+          fovGrad.addColorStop(0, 'rgba(255, 255, 255, 1)');
+          fovGrad.addColorStop(0.35, 'rgba(255, 255, 255, 1)');
+          fovGrad.addColorStop(0.52, `rgba(255, 255, 255, ${Math.min(1, dimMultiplier * 1.65)})`);
+          fovGrad.addColorStop(0.68, `rgba(255, 255, 255, ${dimMultiplier})`);
+          fovGrad.addColorStop(0.80, `rgba(255, 255, 255, ${dimMultiplier * 0.60})`);
+          fovGrad.addColorStop(0.90, `rgba(255, 255, 255, ${dimMultiplier * 0.25})`);
+          fovGrad.addColorStop(0.96, `rgba(255, 255, 255, ${dimMultiplier * 0.06})`);
+          fovGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+        }
 
         scratchCtx.fillStyle = fovGrad;
         scratchCtx.beginPath();
@@ -682,7 +702,9 @@ export const DynamicLightingLayer: React.FC<DynamicLightingLayerProps> = React.m
     activeFovPolygons,
     visionConfig.enabled,
     visionConfig.explorationMemory,
-    visionConfig.dimVisionOpacity
+    visionConfig.dimVisionOpacity,
+    visionConfig.lightLevel,
+    visionConfig.ambientLight
   ]);
 
   const fogFovLayer = shouldRenderFog && (

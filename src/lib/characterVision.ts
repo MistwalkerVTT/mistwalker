@@ -1,10 +1,40 @@
 import type { Character } from '../types/character';
+import type { SceneLightLevel, VisionConfig } from '../types';
 import { DEFAULT_CHARACTERS, isDdbMatch } from '../data/defaultCharacters';
 
 export const NORMAL_VISION_FT = 15;
+export const DIM_LIGHT_VISION_FT = 45;
+export const BRIGHT_LIGHT_VISION_FT = 150;
 export const STANDARD_DARKVISION_FT = 60;
 export const SUPERIOR_DARKVISION_FT = 120;
 export const TORCH_LIGHT_RADIUS_FT = 40; // 20 ft bright + 20 ft dim
+
+/**
+ * Resolves the active scene light level from VisionConfig (backward-compatible with legacy ambientLight boolean).
+ */
+export function resolveSceneLightLevel(visionConfig?: Partial<VisionConfig> | null): SceneLightLevel {
+  if (visionConfig?.lightLevel === 'bright' || visionConfig?.lightLevel === 'dim' || visionConfig?.lightLevel === 'darkness') {
+    return visionConfig.lightLevel;
+  }
+  return visionConfig?.ambientLight ? 'bright' : 'darkness';
+}
+
+/**
+ * Computes effective sight distance (in feet) after applying the DM's active scene light setting.
+ * - Bright Light: everyone sees clearly up to at least 150 ft (walls/doors still block LOS).
+ * - Dim Light: everyone sees at least 45 ft (Darkvision characters still see to their full 60/120 ft range).
+ * - Darkness: strictly uses the base character/token sight distance (15 ft normal, 60/120 ft Darkvision).
+ */
+export function applyLightLevelToVisionFt(baseVisionFt: number, lightLevel: SceneLightLevel): number {
+  if (baseVisionFt <= 0) return 0;
+  if (lightLevel === 'bright') {
+    return Math.max(baseVisionFt, BRIGHT_LIGHT_VISION_FT);
+  }
+  if (lightLevel === 'dim') {
+    return Math.max(baseVisionFt, DIM_LIGHT_VISION_FT);
+  }
+  return baseVisionFt;
+}
 
 /**
  * Parses the highest vision/sense distance (in feet) from a senses or trait text string.

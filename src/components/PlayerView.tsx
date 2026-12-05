@@ -97,7 +97,7 @@ import {
 } from '../data/defaultCharacters';
 import { repairMonsterToken } from '../data/srdMonstersCatalog';
 import { Character } from '../types/character';
-import { resolveCharacterVision, resolveCharacterVisionRadiusFt, TORCH_LIGHT_RADIUS_FT } from '../lib/characterVision';
+import { resolveCharacterVision, resolveCharacterVisionRadiusFt, resolveSceneLightLevel, applyLightLevelToVisionFt, TORCH_LIGHT_RADIUS_FT } from '../lib/characterVision';
 import {
   computeVisibilityPolygon,
   isPointInPolygon,
@@ -1944,6 +1944,7 @@ export default function PlayerView() {
     dmPreviewMode: false,
     showDoorBadges: false,
     visionMode: 'shared',
+    lightLevel: 'darkness',
   });
 
   // Stage Pan & Zoom
@@ -8119,11 +8120,18 @@ export default function PlayerView() {
     claimedTokenId
   );
 
+  // Active DM Scene Light Setting (Bright Light / Dim Light / Darkness)
+  const sceneLightLevel = resolveSceneLightLevel(visionConfig);
+
   // Resolved character-sheet vision info for the claimed player token
   const claimedVisionInfo = useMemo(() => {
     if (!claimedToken) return null;
-    return resolveCharacterVision(claimedToken, compendiumCharacters, hudCharacterData);
-  }, [claimedToken, compendiumCharacters, hudCharacterData]);
+    const base = resolveCharacterVision(claimedToken, compendiumCharacters, hudCharacterData);
+    return {
+      ...base,
+      effectiveRadiusFt: applyLightLevelToVisionFt(base.radiusFt, sceneLightLevel)
+    };
+  }, [claimedToken, compendiumCharacters, hudCharacterData, sceneLightLevel]);
 
   // Cache previous playerVisionSources array by signature so monster movements never invalidate activeFovPolygons
   const prevPlayerVisionSourcesRef = useRef<{ sig: string; list: VisionSource[] }>({ sig: '', list: [] });
@@ -8152,9 +8160,10 @@ export default function PlayerView() {
 
     const sources: VisionSource[] = [];
     for (const t of activeVisionTokens) {
-      const visionFeet = isIndividualVisionActive
+      const baseVisionFeet = isIndividualVisionActive
         ? resolveCharacterVisionRadiusFt(t, compendiumCharacters, t.id === claimedTokenId ? hudCharacterData : null)
         : (typeof t.visionRadius === 'number' ? t.visionRadius : 60);
+      const visionFeet = applyLightLevelToVisionFt(baseVisionFeet, sceneLightLevel);
       if (visionFeet <= 0) continue;
       const radiusPx = (visionFeet / 5) * gridSize;
       const angle = t.visionAngle !== undefined ? t.visionAngle : 360;
@@ -8248,9 +8257,10 @@ export default function PlayerView() {
             const tCenterX = t.x + ((t.size || 1) * gridSize) / 2;
             const tCenterY = t.y + ((t.size || 1) * gridSize) / 2;
             const d = distanceBetween(tCenterX, tCenterY, tx, ty);
-            const visionFeet = isIndividualVisionActive
+            const baseVisionFeet = isIndividualVisionActive
               ? resolveCharacterVisionRadiusFt(t, compendiumCharacters, t.id === claimedTokenId ? hudCharacterData : null)
               : (typeof t.visionRadius === 'number' ? t.visionRadius : 60);
+            const visionFeet = applyLightLevelToVisionFt(baseVisionFeet, sceneLightLevel);
             const maxSight = ((visionFeet / 5) * gridSize) + 60;
             if (d > maxSight) return false;
             return !isLineOfSightBlocked({ x: tCenterX, y: tCenterY }, { x: tx, y: ty }, walls);
@@ -8282,7 +8292,7 @@ export default function PlayerView() {
     }
     prevPlayerVisionSourcesRef.current = { sig, list: sources };
     return sources;
-  }, [tokens, compendiumCharacters, hudCharacterData, gridSize, visionConfig.enabled, isIndividualVisionActive, claimedTokenId, boardAnimatedFeatures, targetMapW, targetMapH, walls, reveals, polygonReveals]);
+  }, [tokens, compendiumCharacters, hudCharacterData, gridSize, visionConfig.enabled, sceneLightLevel, isIndividualVisionActive, claimedTokenId, boardAnimatedFeatures, targetMapW, targetMapH, walls, reveals, polygonReveals]);
 
   // Compute active FOV polygons for player vision
   const activeFovPolygons = useMemo<VisibilityPolygon[]>(() => {
@@ -8816,7 +8826,7 @@ export default function PlayerView() {
                         } ${isFull ? 'px-2.5 py-2 gap-2 text-[11px] font-mono' : 'p-2.5 justify-center'}`}
                         title={
                           isIndividualVisionActive && claimedVisionInfo
-                            ? `Individual Vision Active: ${claimedVisionInfo.label}${claimedToken?.torchLit ? ' + Torch (40 ft)' : ''}`
+                            ? `Individual Vision (${sceneLightLevel === 'bright' ? 'Bright Light' : sceneLightLevel === 'dim' ? 'Dim Light' : 'Darkness'}): ${claimedVisionInfo.effectiveRadiusFt} ft (${claimedVisionInfo.label})${claimedToken?.torchLit ? ' + Torch (40 ft)' : ''}`
                             : 'Individual Vision is enabled — claim your character token to see from your own sight range'
                         }
                       >
@@ -8825,12 +8835,12 @@ export default function PlayerView() {
                           <div className="flex flex-col flex-1 min-w-0">
                             <span className="font-bold truncate">
                               {isIndividualVisionActive
-                                ? `Individual • ${claimedVisionInfo?.radiusFt ?? 15} ft`
+                                ? `Individual • ${claimedVisionInfo?.effectiveRadiusFt ?? 15} ft`
                                 : 'Claim Hero for Vision'}
                             </span>
                             {isIndividualVisionActive && claimedVisionInfo && (
                               <span className="text-[9px] text-indigo-300/80 truncate">
-                                {claimedVisionInfo.label}{claimedToken?.torchLit ? ' • 🔥 Torch 40ft' : ''}
+                                {sceneLightLevel === 'bright' ? '☀️ Bright' : sceneLightLevel === 'dim' ? '🌆 Dim' : '🌑 Dark'} • {claimedVisionInfo.label}{claimedToken?.torchLit ? ' • 🔥 Torch 40ft' : ''}
                               </span>
                             )}
                           </div>

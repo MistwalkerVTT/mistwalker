@@ -513,6 +513,43 @@ export const WallEditorToolbar: React.FC<WallEditorToolbarProps> = ({
           <span>{visionConfig.visionMode === 'individual' ? 'INDIVIDUAL (SHEET)' : 'SHARED PARTY'}</span>
         </button>
 
+        {/* Scene Light Setting */}
+        {(() => {
+          const activeLight = visionConfig.lightLevel || (visionConfig.ambientLight ? 'bright' : 'darkness');
+          return (
+            <div className="grid grid-cols-3 gap-1 bg-zinc-900/80 p-1 rounded-lg border border-zinc-800">
+              {([
+                { id: 'bright', label: '☀️ Bright' },
+                { id: 'dim', label: '🌆 Dim' },
+                { id: 'darkness', label: '🌑 Dark' }
+              ] as const).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() =>
+                    setVisionConfig((prev) => ({
+                      ...prev,
+                      lightLevel: opt.id,
+                      ambientLight: opt.id === 'bright'
+                    }))
+                  }
+                  className={`py-1 rounded text-[9px] font-mono font-bold border transition-all cursor-pointer ${
+                    activeLight === opt.id
+                      ? opt.id === 'bright'
+                        ? 'bg-amber-500/25 border-amber-400/60 text-amber-200'
+                        : opt.id === 'dim'
+                          ? 'bg-orange-500/25 border-orange-400/60 text-orange-200'
+                          : 'bg-indigo-500/25 border-indigo-400/60 text-indigo-200'
+                      : 'border-transparent text-zinc-400 hover:text-zinc-200'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          );
+        })()}
+
         <button
           onClick={() =>
             setVisionConfig((prev) => ({

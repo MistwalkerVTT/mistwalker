@@ -1996,20 +1996,74 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = React.memo(({
                         <button
                           id="btn-sidebar-toggle-ambient"
                           onClick={() =>
-                            setVisionConfig((prev) => ({ ...prev, ambientLight: !prev.ambientLight }))
+                            setVisionConfig((prev) => {
+                              const cur = prev.lightLevel || (prev.ambientLight ? 'bright' : 'darkness');
+                              const next = cur === 'darkness' ? 'dim' : cur === 'dim' ? 'bright' : 'darkness';
+                              return { ...prev, lightLevel: next, ambientLight: next === 'bright' };
+                            })
                           }
                           className={`py-2 px-2 rounded-xl text-xs font-bold transition-all border flex items-center justify-center gap-1.5 cursor-pointer ${
-                            visionConfig.ambientLight
+                            (visionConfig.lightLevel || (visionConfig.ambientLight ? 'bright' : 'darkness')) === 'bright'
                               ? 'bg-amber-500/20 border-amber-500/50 text-amber-300'
-                              : 'bg-indigo-950/40 border-indigo-700/50 text-indigo-300'
+                              : (visionConfig.lightLevel || (visionConfig.ambientLight ? 'bright' : 'darkness')) === 'dim'
+                                ? 'bg-orange-500/20 border-orange-400/50 text-orange-200'
+                                : 'bg-indigo-950/40 border-indigo-700/50 text-indigo-300'
                           }`}
-                          title={visionConfig.ambientLight ? 'Daylight: Map fully visible' : 'Darkness: Only token light illuminates'}
+                          title="Cycle Scene Light Setting: Bright Light (150ft clear LOS) → Dim Light (45ft dim / Darkvision) → Darkness (15ft normal / Darkvision / Torches)"
                         >
-                          {visionConfig.ambientLight ? <Sun className="w-3.5 h-3.5 text-amber-400" /> : <Moon className="w-3.5 h-3.5 text-indigo-400" />}
-                          {visionConfig.ambientLight ? 'Daylight' : 'Darkness'}
+                          {(visionConfig.lightLevel || (visionConfig.ambientLight ? 'bright' : 'darkness')) === 'bright' ? (
+                            <Sun className="w-3.5 h-3.5 text-amber-400" />
+                          ) : (visionConfig.lightLevel || (visionConfig.ambientLight ? 'bright' : 'darkness')) === 'dim' ? (
+                            <Sun className="w-3.5 h-3.5 text-orange-300 opacity-75" />
+                          ) : (
+                            <Moon className="w-3.5 h-3.5 text-indigo-400" />
+                          )}
+                          {(visionConfig.lightLevel || (visionConfig.ambientLight ? 'bright' : 'darkness')) === 'bright'
+                            ? 'Bright Light'
+                            : (visionConfig.lightLevel || (visionConfig.ambientLight ? 'bright' : 'darkness')) === 'dim'
+                              ? 'Dim Light'
+                              : 'Darkness'}
                         </button>
                       )}
                     </div>
+                    {setVisionConfig && (
+                      <div className="grid grid-cols-3 gap-1 bg-zinc-950/70 p-1 rounded-xl border border-zinc-800">
+                        {([
+                          { id: 'bright', label: '☀️ Bright', desc: 'Daylight / lit rooms (150ft LOS)' },
+                          { id: 'dim', label: '🌆 Dim', desc: 'Twilight / torchlit (45ft / Darkvision)' },
+                          { id: 'darkness', label: '🌑 Dark', desc: 'Pitch dark (15ft / Darkvision / Torch)' }
+                        ] as const).map((opt) => {
+                          const activeLevel = visionConfig.lightLevel || (visionConfig.ambientLight ? 'bright' : 'darkness');
+                          const isActive = activeLevel === opt.id;
+                          return (
+                            <button
+                              key={opt.id}
+                              id={`btn-lighting-level-${opt.id}`}
+                              type="button"
+                              onClick={() =>
+                                setVisionConfig((prev) => ({
+                                  ...prev,
+                                  lightLevel: opt.id,
+                                  ambientLight: opt.id === 'bright'
+                                }))
+                              }
+                              className={`py-1 px-1.5 rounded-lg text-[10px] font-mono font-bold transition-all cursor-pointer border ${
+                                isActive
+                                  ? opt.id === 'bright'
+                                    ? 'bg-amber-500/25 border-amber-400/60 text-amber-200 shadow-sm'
+                                    : opt.id === 'dim'
+                                      ? 'bg-orange-500/25 border-orange-400/60 text-orange-200 shadow-sm'
+                                      : 'bg-indigo-500/25 border-indigo-400/60 text-indigo-200 shadow-sm'
+                                  : 'bg-transparent border-transparent text-zinc-400 hover:text-zinc-200'
+                              }`}
+                              title={opt.desc}
+                            >
+                              {opt.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
 
                   {/* Mode & Wall Tools */}
@@ -2664,6 +2718,59 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = React.memo(({
                               Individual PC
                             </button>
                           </div>
+
+                          {/* Scene Light Setting (Bright / Dim / Darkness) */}
+                          {(() => {
+                            const activeLight = visionConfig?.lightLevel || (visionConfig?.ambientLight ? 'bright' : 'darkness');
+                            return (
+                              <div className="flex flex-col gap-1 pt-1.5 mt-0.5 border-t border-zinc-800/80">
+                                <div className="flex items-center justify-between">
+                                  <span className="text-[10px] font-mono uppercase font-bold text-zinc-400">Scene Light Setting</span>
+                                  <span className={`text-[9px] font-mono font-bold px-1.5 py-0.5 rounded ${
+                                    activeLight === 'bright'
+                                      ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
+                                      : activeLight === 'dim'
+                                        ? 'bg-orange-500/20 text-orange-200 border border-orange-500/40'
+                                        : 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/40'
+                                  }`}>
+                                    {activeLight === 'bright' ? 'BRIGHT LIGHT' : activeLight === 'dim' ? 'DIM LIGHT' : 'DARKNESS'}
+                                  </span>
+                                </div>
+                                <div className="grid grid-cols-3 gap-1 bg-zinc-950/80 p-1 rounded-lg border border-zinc-800">
+                                  {([
+                                    { id: 'bright', label: '☀️ Bright', title: 'Bright Light: Everyone sees clearly up to 150 ft (walls/doors still block LOS)' },
+                                    { id: 'dim', label: '🌆 Dim', title: 'Dim Light: Non-Darkvision sees 45 ft dimly; Darkvision sees full range' },
+                                    { id: 'darkness', label: '🌑 Dark', title: 'Darkness: Non-Darkvision sees 15 ft unless carrying a Torch/Light; Darkvision sees full range' }
+                                  ] as const).map((opt) => (
+                                    <button
+                                      key={opt.id}
+                                      id={`btn-fog-light-level-${opt.id}`}
+                                      type="button"
+                                      onClick={() =>
+                                        setVisionConfig((prev) => ({
+                                          ...prev,
+                                          lightLevel: opt.id,
+                                          ambientLight: opt.id === 'bright'
+                                        }))
+                                      }
+                                      className={`py-1 px-1.5 rounded-md text-[10px] font-mono font-bold transition-all cursor-pointer border ${
+                                        activeLight === opt.id
+                                          ? opt.id === 'bright'
+                                            ? 'bg-amber-500/25 text-amber-200 border-amber-400/60 shadow-sm'
+                                            : opt.id === 'dim'
+                                              ? 'bg-orange-500/25 text-orange-200 border-orange-400/60 shadow-sm'
+                                              : 'bg-indigo-500/30 text-indigo-200 border-indigo-400/60 shadow-sm'
+                                          : 'text-zinc-400 hover:text-zinc-200 border-transparent'
+                                      }`}
+                                      title={opt.title}
+                                    >
+                                      {opt.label}
+                                    </button>
+                                  ))}
+                                </div>
+                              </div>
+                            );
+                          })()}
                         </div>
                       )}
                     </div>

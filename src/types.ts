@@ -170,6 +170,8 @@ export interface WallSegment {
   blocksMovement?: boolean;
 }
 
+export type SceneLightLevel = 'bright' | 'dim' | 'darkness';
+
 export interface VisionConfig {
   enabled: boolean;
   explorationMemory: boolean;
@@ -179,6 +181,7 @@ export interface VisionConfig {
   dmPreviewMode: boolean;
   showDoorBadges?: boolean;
   visionMode?: 'shared' | 'individual';
+  lightLevel?: SceneLightLevel;
 }
 
 export * from './types/hazard';
