@@ -178,6 +178,7 @@ export interface VisionConfig {
   ambientLight: boolean;
   dmPreviewMode: boolean;
   showDoorBadges?: boolean;
+  visionMode?: 'shared' | 'individual';
 }
 
 export * from './types/hazard';

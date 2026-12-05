@@ -499,6 +499,24 @@ export const WallEditorToolbar: React.FC<WallEditorToolbarProps> = ({
           onClick={() =>
             setVisionConfig((prev) => ({
               ...prev,
+              visionMode: prev.visionMode === 'individual' ? 'shared' : 'individual'
+            }))
+          }
+          className={`p-1.5 rounded-lg text-[10px] font-mono border text-left transition-all flex items-center justify-between cursor-pointer ${
+            visionConfig.visionMode === 'individual'
+              ? 'bg-indigo-500/20 border-indigo-500/50 text-indigo-300 font-bold'
+              : 'bg-teal-500/15 border-teal-500/40 text-teal-300 font-bold'
+          }`}
+          title="Switch between Shared Party Vision and Individual Player Vision (limited to each PC's character sheet sight distance)"
+        >
+          <span>Player Vision:</span>
+          <span>{visionConfig.visionMode === 'individual' ? 'INDIVIDUAL (SHEET)' : 'SHARED PARTY'}</span>
+        </button>
+
+        <button
+          onClick={() =>
+            setVisionConfig((prev) => ({
+              ...prev,
               showDoorBadges: !prev.showDoorBadges
             }))
           }

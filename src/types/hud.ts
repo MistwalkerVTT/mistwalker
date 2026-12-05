@@ -392,6 +392,8 @@ export interface HudCharacterData {
   tempHp: number;
   speed: string;
   walkSpeedFt: number;
+  senses?: string;
+  visionRadius?: number;
   passivePerception: number;
   passiveInsight: number;
   passiveInvestigation: number;

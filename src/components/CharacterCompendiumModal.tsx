@@ -147,6 +147,8 @@ export const CharacterCompendiumModal: React.FC<CharacterCompendiumModalProps> =
           maxHp: d.maxHp,
           tempHp: d.tempHp || 0,
           speed: d.speed || '30 ft.',
+          senses: d.senses || undefined,
+          visionRadius: typeof d.visionRadius === 'number' ? d.visionRadius : undefined,
           stats: d.stats || { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 },
           features: [],
           spells: [],
@@ -276,6 +278,8 @@ export const CharacterCompendiumModal: React.FC<CharacterCompendiumModalProps> =
         tempHp: Number(editingChar.tempHp) || 0,
         hitDice: editingChar.hitDice || undefined,
         speed: editingChar.speed || '30 ft.',
+        senses: editingChar.senses || undefined,
+        visionRadius: editingChar.visionRadius !== undefined && Number(editingChar.visionRadius) > 0 ? Number(editingChar.visionRadius) : undefined,
         initiativeBonus: editingChar.initiativeBonus !== undefined ? Number(editingChar.initiativeBonus) : undefined,
         proficiencyBonus: editingChar.proficiencyBonus !== undefined ? Number(editingChar.proficiencyBonus) : undefined,
         passivePerception: editingChar.passivePerception !== undefined ? Number(editingChar.passivePerception) : undefined,
@@ -981,6 +985,36 @@ export const CharacterCompendiumModal: React.FC<CharacterCompendiumModalProps> =
                   </div>
                 </div>
 
+                {/* Senses & Vision Distance (Individual Vision Fog of War) */}
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-[10px] font-mono text-zinc-400 uppercase mb-1">Senses</label>
+                    <input
+                      type="text"
+                      value={editingChar.senses || ''}
+                      onChange={(e) => setEditingChar(prev => ({ ...prev, senses: e.target.value }))}
+                      className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs font-mono text-zinc-200"
+                      placeholder="e.g. Darkvision 60 ft."
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-mono text-zinc-400 uppercase mb-1">Vision Distance (ft)</label>
+                    <input
+                      type="number"
+                      min={5}
+                      max={300}
+                      step={5}
+                      value={editingChar.visionRadius ?? ''}
+                      onChange={(e) => {
+                        const raw = e.target.value;
+                        setEditingChar(prev => ({ ...prev, visionRadius: raw ? parseInt(raw, 10) : undefined }));
+                      }}
+                      className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs font-mono text-zinc-200"
+                      placeholder="Auto from senses / race (e.g. 15, 60, 120)"
+                    />
+                  </div>
+                </div>
+
                 {/* HP & Hit Dice */}
                 <div className="grid grid-cols-3 gap-4">
                   <div>
@@ -1112,6 +1146,11 @@ export const CharacterCompendiumModal: React.FC<CharacterCompendiumModalProps> =
                           {selectedCharacter.passivePerception && (
                             <span className="flex items-center gap-1 text-zinc-300 bg-zinc-800/70 px-2.5 py-1 rounded-lg border border-zinc-700/60">
                               <Eye className="w-3 h-3 text-zinc-400" /> Pass Perc {selectedCharacter.passivePerception}
+                            </span>
+                          )}
+                          {(selectedCharacter.senses || selectedCharacter.visionRadius) && (
+                            <span className="flex items-center gap-1 text-indigo-300 bg-indigo-950/50 px-2.5 py-1 rounded-lg border border-indigo-800/60">
+                              <Eye className="w-3 h-3 text-indigo-400" /> {selectedCharacter.senses || `Vision ${selectedCharacter.visionRadius} ft.`}
                             </span>
                           )}
                         </div>

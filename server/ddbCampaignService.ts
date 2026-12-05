@@ -28,6 +28,8 @@ export interface DdbCampaignCharacter {
   damage: number;
   ac: number;
   speed: string;
+  senses?: string;
+  visionRadius?: number;
   stats: {
     str: number;
     dex: number;
@@ -266,6 +268,49 @@ function computeDdbCharacterSheet(c: any): {
     finalAc = c.armorClass;
   }
 
+  // Senses & Vision Distance (Darkvision, Blindsight, Truesight, Tremorsense, Devil's Sight)
+  let darkvisionBase = 0;
+  let darkvisionBonus = 0;
+  let blindsightFt = 0;
+  let truesightFt = 0;
+  let tremorsenseFt = 0;
+  let devilsSightFt = 0;
+
+  for (const m of allModifiers) {
+    const mType = (m.type || '').toLowerCase();
+    const sub = (m.subType || '').toLowerCase();
+    const val = Number(m.fixedValue ?? m.value ?? 0) || 0;
+
+    if (mType === 'sense' || mType === 'set-base') {
+      if (sub === 'darkvision') {
+        if (val > darkvisionBase) darkvisionBase = val;
+      } else if (sub === 'blindsight') {
+        if (val > blindsightFt) blindsightFt = val;
+      } else if (sub === 'truesight') {
+        if (val > truesightFt) truesightFt = val;
+      } else if (sub === 'tremorsense') {
+        if (val > tremorsenseFt) tremorsenseFt = val;
+      } else if (sub === 'devils-sight' || sub === 'devil-s-sight') {
+        devilsSightFt = Math.max(devilsSightFt, val || 120);
+      }
+    } else if (mType === 'bonus' && sub === 'darkvision' && val > 0) {
+      darkvisionBonus += val;
+    }
+  }
+
+  // Some DDB features (e.g. Gloom Stalker Umbral Sight / Goggles of Night) grant 60 ft darkvision if base is 0, or +30/+60 ft if base > 0
+  const totalDarkvisionFt = darkvisionBase > 0 ? darkvisionBase + darkvisionBonus : darkvisionBonus;
+  const senseParts: string[] = [];
+  if (totalDarkvisionFt > 0) senseParts.push(`Darkvision ${totalDarkvisionFt} ft.`);
+  if (blindsightFt > 0) senseParts.push(`Blindsight ${blindsightFt} ft.`);
+  if (truesightFt > 0) senseParts.push(`Truesight ${truesightFt} ft.`);
+  if (tremorsenseFt > 0) senseParts.push(`Tremorsense ${tremorsenseFt} ft.`);
+  if (devilsSightFt > 0) senseParts.push(`Devil's Sight ${devilsSightFt} ft.`);
+
+  const maxSenseFt = Math.max(totalDarkvisionFt, blindsightFt, truesightFt, tremorsenseFt, devilsSightFt);
+  const senses = senseParts.length > 0 ? senseParts.join(', ') : undefined;
+  const visionRadius = maxSenseFt > 0 ? maxSenseFt : 15;
+
   return {
     stats,
     maxHp,
@@ -273,7 +318,9 @@ function computeDdbCharacterSheet(c: any): {
     tempHp,
     damage,
     ac: Math.max(1, finalAc),
-    totalLevel
+    totalLevel,
+    senses,
+    visionRadius
   };
 }
 
@@ -375,6 +422,8 @@ export async function fetchDdbCharacterData(charId: string): Promise<Partial<Ddb
       damage: computed.damage,
       ac: computed.ac,
       speed: `${walkSpeed} ft.`,
+      senses: computed.senses,
+      visionRadius: computed.visionRadius,
       stats: computed.stats,
       isPrivate: (c.preferences && typeof c.preferences.privacyType === 'number') ? c.preferences.privacyType !== 3 : !c.readonlyUrl,
       readonlyUrl: c.readonlyUrl || `https://www.dndbeyond.com/characters/${charId}`,
@@ -555,6 +604,8 @@ export async function fetchDdbCampaignCharacters(campaignId: string): Promise<{ 
           damage: liveData.damage ?? 0,
           ac: liveData.ac ?? 14,
           speed: liveData.speed || '30 ft.',
+          senses: liveData.senses,
+          visionRadius: liveData.visionRadius,
           stats: liveData.stats || { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 },
           isPrivate: Boolean(liveData.isPrivate),
           readonlyUrl: liveData.readonlyUrl || `https://www.dndbeyond.com/characters/${card.id}`,
@@ -2268,6 +2319,8 @@ export function normalizeDdbCharacterToHud(c: any, charId: string): any {
     tempHp: computed.tempHp,
     speed: `${walkSpeed} ft.`,
     walkSpeedFt: walkSpeed,
+    senses: computed.senses,
+    visionRadius: computed.visionRadius,
     passivePerception,
     passiveInsight,
     passiveInvestigation,

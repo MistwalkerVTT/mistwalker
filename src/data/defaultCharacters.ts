@@ -1106,6 +1106,8 @@ export interface ResolvedTokenStats {
   race?: string;
   classLevel?: string;
   speed?: string | number;
+  senses?: string;
+  visionRadius?: number;
   initiativeBonus?: number;
 }
 
@@ -1272,6 +1274,8 @@ export function resolveTokenCharacterStats(
       race: char.race,
       classLevel: char.classLevel,
       speed: char.speed,
+      senses: char.senses,
+      visionRadius: char.visionRadius,
       initiativeBonus: char.initiativeBonus !== undefined ? char.initiativeBonus : (char.stats?.dex ? Math.floor((char.stats.dex - 10) / 2) : 0)
     };
   }

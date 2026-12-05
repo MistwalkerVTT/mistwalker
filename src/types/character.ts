@@ -73,6 +73,8 @@ export interface Character {
   tempHp?: number;
   hitDice?: string;
   speed: string;
+  senses?: string;
+  visionRadius?: number;
   initiativeBonus?: number;
   proficiencyBonus?: number;
   passivePerception?: number;

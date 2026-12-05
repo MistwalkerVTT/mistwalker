@@ -2255,6 +2255,42 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = React.memo(({
                           </button>
                         </div>
 
+                        {/* Shared vs Individual Player Vision Toggle */}
+                        <div className="flex flex-col gap-1 bg-zinc-950/60 p-2 rounded-xl border border-zinc-800">
+                          <div className="flex items-center justify-between text-[9px] font-mono uppercase">
+                            <span className="text-zinc-400 font-bold">Player Vision Mode</span>
+                            <span className={visionConfig.visionMode === 'individual' ? 'text-indigo-400 font-bold' : 'text-teal-400 font-bold'}>
+                              {visionConfig.visionMode === 'individual' ? 'INDIVIDUAL (SHEET)' : 'SHARED PARTY'}
+                            </span>
+                          </div>
+                          <div className="grid grid-cols-2 gap-1">
+                            <button
+                              id="btn-lighting-vision-mode-shared"
+                              type="button"
+                              onClick={() => setVisionConfig((prev) => ({ ...prev, visionMode: 'shared' }))}
+                              className={`py-1.5 rounded-lg text-[10px] font-mono font-bold border transition-all cursor-pointer ${
+                                (visionConfig.visionMode ?? 'shared') === 'shared'
+                                  ? 'bg-teal-500/25 border-teal-400/50 text-teal-200'
+                                  : 'bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-zinc-200'
+                              }`}
+                            >
+                              Shared Party
+                            </button>
+                            <button
+                              id="btn-lighting-vision-mode-individual"
+                              type="button"
+                              onClick={() => setVisionConfig((prev) => ({ ...prev, visionMode: 'individual' }))}
+                              className={`py-1.5 rounded-lg text-[10px] font-mono font-bold border transition-all cursor-pointer ${
+                                visionConfig.visionMode === 'individual'
+                                  ? 'bg-indigo-500/30 border-indigo-400/60 text-indigo-200'
+                                  : 'bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-zinc-200'
+                              }`}
+                            >
+                              Individual PC
+                            </button>
+                          </div>
+                        </div>
+
                         {/* Density Sliders */}
                         <div className="flex flex-col gap-2 bg-zinc-950/60 p-2.5 rounded-xl border border-zinc-800">
                           <div className="flex flex-col gap-1">
@@ -2583,9 +2619,53 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = React.memo(({
                       </div>
                       <p className="text-[10px] font-mono text-zinc-400 leading-tight">
                         {visionConfig?.enabled
-                          ? 'Player tokens automatically pierce and reveal fog of war as they move based on line-of-sight.'
+                          ? (visionConfig?.visionMode === 'individual'
+                              ? 'Individual Vision: Each player sees only from their own claimed token up to their character sheet sight distance.'
+                              : 'Shared Vision: Player tokens automatically combine party vision to reveal fog of war as they move.')
                           : 'Player token fog vision is OFF. Only manual brush & polygon reveals uncover the map.'}
                       </p>
+                      {visionConfig?.enabled && setVisionConfig && (
+                        <div className="flex flex-col gap-1.5 pt-1.5 mt-0.5 border-t border-zinc-800/80">
+                          <div className="flex items-center justify-between">
+                            <span className="text-[10px] font-mono uppercase font-bold text-zinc-400">Player Vision Scope</span>
+                            <span className={`text-[9px] font-mono font-bold px-1.5 py-0.5 rounded ${
+                              visionConfig?.visionMode === 'individual'
+                                ? 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/40'
+                                : 'bg-teal-500/20 text-teal-300 border border-teal-500/40'
+                            }`}>
+                              {visionConfig?.visionMode === 'individual' ? 'CHARACTER SHEET' : 'PARTY SHARED'}
+                            </span>
+                          </div>
+                          <div className="grid grid-cols-2 gap-1 bg-zinc-950/80 p-1 rounded-lg border border-zinc-800">
+                            <button
+                              id="btn-fog-vision-mode-shared"
+                              type="button"
+                              onClick={() => setVisionConfig((prev) => ({ ...prev, visionMode: 'shared' }))}
+                              className={`py-1.5 px-2 rounded-md text-[10px] font-mono font-bold transition-all cursor-pointer ${
+                                (visionConfig?.visionMode ?? 'shared') === 'shared'
+                                  ? 'bg-teal-500/25 text-teal-200 border border-teal-400/50 shadow-sm'
+                                  : 'text-zinc-400 hover:text-zinc-200 border border-transparent'
+                              }`}
+                              title="All players share combined party vision across all player tokens"
+                            >
+                              Shared Vision
+                            </button>
+                            <button
+                              id="btn-fog-vision-mode-individual"
+                              type="button"
+                              onClick={() => setVisionConfig((prev) => ({ ...prev, visionMode: 'individual' }))}
+                              className={`py-1.5 px-2 rounded-md text-[10px] font-mono font-bold transition-all cursor-pointer ${
+                                visionConfig?.visionMode === 'individual'
+                                  ? 'bg-indigo-500/30 text-indigo-200 border border-indigo-400/60 shadow-sm'
+                                  : 'text-zinc-400 hover:text-zinc-200 border border-transparent'
+                              }`}
+                              title="Each player only sees from their own token up to their character sheet vision distance (15 ft normal, 60/120 ft Darkvision)"
+                            >
+                              Individual PC
+                            </button>
+                          </div>
+                        </div>
+                      )}
                     </div>
                   </div>
                 </div>

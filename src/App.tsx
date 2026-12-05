@@ -278,6 +278,7 @@ interface Token {
   elevation?: number; // Height in feet (e.g. 0, 15, 30, 60, -10)
   isFlying?: boolean;
   haloActive?: boolean;
+  torchLit?: boolean;
   monsterState?: TokenMonsterState;
   bubbles?: TokenStatusBubble[];
   customMonsterData?: any;
@@ -669,7 +670,8 @@ export default function App() {
     dimVisionOpacity: 0.5,
     ambientLight: false,
     dmPreviewMode: false,
-    showDoorBadges: false
+    showDoorBadges: false,
+    visionMode: 'shared'
   });
   const [selectedTokenIds, setSelectedTokenIds] = useState<string[]>([]);
   const selectedTokenIdsRef = useRef<string[]>([]);
@@ -927,6 +929,8 @@ export default function App() {
                   maxHp: d.maxHp,
                   tempHp: d.tempHp || 0,
                   ac: d.ac || existing.ac || 10,
+                  senses: d.senses || existing.senses,
+                  visionRadius: typeof d.visionRadius === 'number' ? d.visionRadius : existing.visionRadius,
                   avatarUrl: existing.avatarUrl || d.avatarUrl || getCharacterTokenUrl(dName),
                   updatedAt: Date.now()
                 };
@@ -949,6 +953,8 @@ export default function App() {
                   maxHp: d.maxHp,
                   tempHp: d.tempHp || 0,
                   speed: d.speed || '30 ft.',
+                  senses: d.senses || undefined,
+                  visionRadius: typeof d.visionRadius === 'number' ? d.visionRadius : undefined,
                   stats: d.stats || { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 },
                   features: [],
                   spells: [],
@@ -6652,7 +6658,8 @@ export default function App() {
             category: t.category,
             elevation: t.elevation,
             isFlying: t.isFlying,
-            haloActive: (t as any).haloActive
+            haloActive: (t as any).haloActive,
+            torchLit: (t as any).torchLit
           }))
         };
 
@@ -10703,6 +10710,8 @@ export default function App() {
                 stageScale={stageScale}
                 walls={walls}
                 tokens={tokens}
+                characters={compendiumCharacters}
+                selectedTokenId={selectedTokenIds[0] || null}
                 isFogVisible={isFogVisible}
                 reveals={reveals}
                 polygonReveals={polygonReveals}
@@ -12939,6 +12948,31 @@ export default function App() {
                      />
                    </div>
                  </div>
+
+                 {/* Torch Light Toggle (Player / Ally Tokens) */}
+                 {currentToken && !isMonsterToken(currentToken) && !currentToken.isMonster && currentToken.category !== 'monster' && currentToken.isPlayer !== false && (
+                   <div className="bg-zinc-900/90 border border-orange-500/30 rounded-xl p-2.5 flex items-center justify-between">
+                     <div className="flex flex-col">
+                       <span className="text-[9px] text-orange-300 uppercase font-bold tracking-wider font-mono flex items-center gap-1">
+                         <Flame className="w-3 h-3 text-orange-400" /> Torch Light
+                       </span>
+                       <span className="text-[9px] text-zinc-400 font-mono">20ft bright + 20ft dim</span>
+                     </div>
+                     <button
+                       type="button"
+                       onClick={() => handleUpdateDmToken({ torchLit: !currentToken.torchLit })}
+                       className={`px-2.5 py-1 rounded-lg text-[10px] font-bold font-mono transition-all cursor-pointer flex items-center gap-1 border ${
+                         currentToken.torchLit
+                           ? 'bg-orange-500/25 text-orange-200 border-orange-400/80 shadow-[0_0_12px_rgba(249,115,22,0.45)]'
+                           : 'bg-zinc-800 hover:bg-zinc-700 text-zinc-300 border-zinc-700'
+                       }`}
+                       title={currentToken.torchLit ? 'Extinguish carried torch' : 'Light a torch (40 ft warm light radius)'}
+                     >
+                       <Flame className={`w-3 h-3 ${currentToken.torchLit ? 'text-orange-300 animate-pulse' : 'text-zinc-400'}`} />
+                       <span>{currentToken.torchLit ? 'Torch Lit' : 'Light Torch'}</span>
+                     </button>
+                   </div>
+                 )}
 
                  {/* Special Effects: Glowing Halo (character-specific) */}
 {canTokenHaveHalo(currentToken?.name) && (

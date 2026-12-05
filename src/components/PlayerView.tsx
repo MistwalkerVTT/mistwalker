@@ -97,6 +97,7 @@ import {
 } from '../data/defaultCharacters';
 import { repairMonsterToken } from '../data/srdMonstersCatalog';
 import { Character } from '../types/character';
+import { resolveCharacterVision, resolveCharacterVisionRadiusFt, TORCH_LIGHT_RADIUS_FT } from '../lib/characterVision';
 import {
   computeVisibilityPolygon,
   isPointInPolygon,
@@ -215,6 +216,7 @@ interface Token {
   elevation?: number;
   isFlying?: boolean;
   haloActive?: boolean;
+  torchLit?: boolean;
   videoUrl?: string;
   bubbles?: TokenStatusBubble[];
 }
@@ -1009,6 +1011,33 @@ const PlayerToken = React.memo(({
           vortexRingRef={vortexRingRef}
           cloudGroupRef={cloudGroupRef}
         />
+
+        {/* 2.6 Lit Torch Indicator Badge */}
+        {token.torchLit && (
+          <Group x={radius * 1.65} y={radius * 0.35} listening={false}>
+            <Circle
+              radius={Math.max(8, tokenPx * 0.16)}
+              fill="#431407"
+              stroke="#fb923c"
+              strokeWidth={1.5}
+              shadowColor="#f97316"
+              shadowBlur={8}
+              shadowOpacity={0.9}
+              listening={false}
+              perfectDrawEnabled={false}
+            />
+            <Text
+              x={-Math.max(8, tokenPx * 0.16)}
+              y={-Math.max(6, tokenPx * 0.12)}
+              width={Math.max(16, tokenPx * 0.32)}
+              align="center"
+              text="🔥"
+              fontSize={Math.max(10, Math.round(tokenPx * 0.2))}
+              listening={false}
+              perfectDrawEnabled={false}
+            />
+          </Group>
+        )}
 
         {/* 3. Token Status & Lasting Debuff Bubbles (Hunter's Mark, Hex, AC-like indicator badges) */}
         <TokenBubblesKonvaOverlay bubbles={token.bubbles} tokenWidth={tokenPx} />
@@ -1914,6 +1943,7 @@ export default function PlayerView() {
     ambientLight: false,
     dmPreviewMode: false,
     showDoorBadges: false,
+    visionMode: 'shared',
   });
 
   // Stage Pan & Zoom
@@ -8073,14 +8103,28 @@ export default function PlayerView() {
     }
   }, [claimedToken?.name]);
 
+  // Whether strict Individual Player Vision is active for this client
+  const isIndividualVisionActive = Boolean(
+    visionConfig.enabled &&
+    visionConfig.visionMode === 'individual' &&
+    stationMode !== 'tv_table' &&
+    claimedTokenId
+  );
+
+  // Resolved character-sheet vision info for the claimed player token
+  const claimedVisionInfo = useMemo(() => {
+    if (!claimedToken) return null;
+    return resolveCharacterVision(claimedToken, compendiumCharacters, hudCharacterData);
+  }, [claimedToken, compendiumCharacters, hudCharacterData]);
+
   // Cache previous playerVisionSources array by signature so monster movements never invalidate activeFovPolygons
   const prevPlayerVisionSourcesRef = useRef<{ sig: string; list: VisionSource[] }>({ sig: '', list: [] });
 
-  // Vision Sources for Player Characters (shared party vision providers)
+  // Vision Sources for Player Characters (shared party vision or strict individual character-sheet vision)
   const playerVisionSources = useMemo<VisionSource[]>(() => {
     if (!visionConfig.enabled) return prevPlayerVisionSourcesRef.current.list.length === 0 ? prevPlayerVisionSourcesRef.current.list : [];
 
-    const activeVisionTokens = tokens.filter((t) => {
+    const allFriendlyVisionTokens = tokens.filter((t) => {
       if ((t as any).hidden) return false;
       if (t.isCondition) return false;
       const isAlly = t.category === 'ally' || !!(t as any).allyId;
@@ -8093,9 +8137,16 @@ export default function PlayerView() {
       return !isMonster || isAlly || t.isPlayer === true || t.category === 'character';
     });
 
+    // In Individual Player Vision mode, only the player's own claimed token provides character sight
+    const activeVisionTokens = isIndividualVisionActive
+      ? allFriendlyVisionTokens.filter((t) => t.id === claimedTokenId)
+      : allFriendlyVisionTokens;
+
     const sources: VisionSource[] = [];
     for (const t of activeVisionTokens) {
-      const visionFeet = typeof t.visionRadius === 'number' ? t.visionRadius : 60;
+      const visionFeet = isIndividualVisionActive
+        ? resolveCharacterVisionRadiusFt(t, compendiumCharacters, t.id === claimedTokenId ? hudCharacterData : null)
+        : (typeof t.visionRadius === 'number' ? t.visionRadius : 60);
       if (visionFeet <= 0) continue;
       const radiusPx = (visionFeet / 5) * gridSize;
       const angle = t.visionAngle !== undefined ? t.visionAngle : 360;
@@ -8124,6 +8175,57 @@ export default function PlayerView() {
           color: '#fde68a'
         });
       }
+
+      // Carried Torch: 20ft bright + 20ft dim warm flame light (40ft total)
+      if ((t as any).torchLit) {
+        sources.push({
+          id: `torch-token-${t.id}`,
+          x: t.x + tokenCenterOffset,
+          y: t.y + tokenCenterOffset,
+          radiusPx: (TORCH_LIGHT_RADIUS_FT / 5) * gridSize,
+          angleDegrees: 360,
+          directionDegrees: 0,
+          color: '#f59e0b'
+        });
+      }
+    }
+
+    // In Individual Vision mode, if a teammate is carrying a lit torch or Glow Light with unobstructed LOS
+    // to the player's claimed token, allow the player to see that light source across the room (walls still block it).
+    if (isIndividualVisionActive && activeVisionTokens.length > 0) {
+      const viewer = activeVisionTokens[0];
+      const vX = viewer.x + ((viewer.size || 1) * gridSize) / 2;
+      const vY = viewer.y + ((viewer.size || 1) * gridSize) / 2;
+      for (const other of allFriendlyVisionTokens) {
+        if (other.id === viewer.id) continue;
+        if (!(other as any).torchLit && !(other as any).glowLight) continue;
+        const oX = other.x + ((other.size || 1) * gridSize) / 2;
+        const oY = other.y + ((other.size || 1) * gridSize) / 2;
+        if (isLineOfSightBlocked({ x: vX, y: vY }, { x: oX, y: oY }, walls)) continue;
+
+        if ((other as any).glowLight) {
+          sources.push({
+            id: `glow-${other.id}`,
+            x: oX,
+            y: oY,
+            radiusPx: (40 / 5) * gridSize,
+            angleDegrees: 360,
+            directionDegrees: 0,
+            color: '#fde68a'
+          });
+        }
+        if ((other as any).torchLit) {
+          sources.push({
+            id: `torch-token-${other.id}`,
+            x: oX,
+            y: oY,
+            radiusPx: (TORCH_LIGHT_RADIUS_FT / 5) * gridSize,
+            angleDegrees: 360,
+            directionDegrees: 0,
+            color: '#f59e0b'
+          });
+        }
+      }
     }
 
     if (boardAnimatedFeatures) {
@@ -8132,13 +8234,15 @@ export default function PlayerView() {
           const tx = (feat.x / 100) * targetMapW;
           const ty = (feat.y / 100) * targetMapH;
 
-          // In Player View, a torch only provides vision if at least one active player token has line of sight to it,
+          // In Player View, a torch only provides vision if at least one active vision token has line of sight to it,
           // or if it is inside an already revealed area. Torches in unvisited rooms behind walls never pierce fog!
           const isTorchSeenByPlayer = activeVisionTokens.some(t => {
             const tCenterX = t.x + ((t.size || 1) * gridSize) / 2;
             const tCenterY = t.y + ((t.size || 1) * gridSize) / 2;
             const d = distanceBetween(tCenterX, tCenterY, tx, ty);
-            const visionFeet = typeof t.visionRadius === 'number' ? t.visionRadius : 60;
+            const visionFeet = isIndividualVisionActive
+              ? resolveCharacterVisionRadiusFt(t, compendiumCharacters, t.id === claimedTokenId ? hudCharacterData : null)
+              : (typeof t.visionRadius === 'number' ? t.visionRadius : 60);
             const maxSight = ((visionFeet / 5) * gridSize) + 60;
             if (d > maxSight) return false;
             return !isLineOfSightBlocked({ x: tCenterX, y: tCenterY }, { x: tx, y: ty }, walls);
@@ -8170,7 +8274,7 @@ export default function PlayerView() {
     }
     prevPlayerVisionSourcesRef.current = { sig, list: sources };
     return sources;
-  }, [tokens, gridSize, visionConfig.enabled, claimedTokenId, boardAnimatedFeatures, targetMapW, targetMapH, walls, reveals, polygonReveals]);
+  }, [tokens, compendiumCharacters, hudCharacterData, gridSize, visionConfig.enabled, isIndividualVisionActive, claimedTokenId, boardAnimatedFeatures, targetMapW, targetMapH, walls, reveals, polygonReveals]);
 
   // Compute active FOV polygons for player vision
   const activeFovPolygons = useMemo<VisibilityPolygon[]>(() => {
@@ -8195,13 +8299,16 @@ export default function PlayerView() {
     // If fog is completely disabled, all non-hidden tokens are visible
     if (!isFogVisible) return true;
 
-    // The player's own claimed token is always visible to them
-    if (claimedTokenId && t.id === claimedTokenId) return true;
+    // The player's own claimed token (and their own summoned Spiritual Weapon) is always visible to them
+    if (claimedTokenId && (t.id === claimedTokenId || (t as any).spiritualWeapon?.ownerId === claimedTokenId)) return true;
 
-    // Friendly party characters, summons, and companions are always visible to players
-    const isAlly = !t.isCondition && (t.category === 'ally' || !!(t as any).allyId);
-    const isMonster = !t.isCondition && !isAlly && (isMonsterToken(t) || t.isMonster === true || t.category === 'monster' || t.isPlayer === false);
-    if (!isMonster && !t.isCondition || isAlly) return true;
+    // In Shared Vision mode, friendly party characters, summons, and companions are always visible to players.
+    // In Individual Player Vision mode, teammates and allies must be within the player's own FOV or manual reveals!
+    if (!isIndividualVisionActive) {
+      const isAlly = !t.isCondition && (t.category === 'ally' || !!(t as any).allyId);
+      const isMonster = !t.isCondition && !isAlly && (isMonsterToken(t) || t.isMonster === true || t.category === 'monster' || t.isPlayer === false);
+      if (!isMonster && !t.isCondition || isAlly) return true;
+    }
 
     const tokenPx = gridSize * (t.size || 1);
     const radius = tokenPx / 2;
@@ -8261,7 +8368,7 @@ export default function PlayerView() {
 
     // If not in active vision or manual reveal, the token is behind a wall or in the fog -> NEVER visible
     return false;
-  }, [isFogVisible, claimedTokenId, gridSize, reveals, polygonReveals, visionConfig.enabled, activeFovPolygons, walls]);
+  }, [isFogVisible, claimedTokenId, isIndividualVisionActive, gridSize, reveals, polygonReveals, visionConfig.enabled, activeFovPolygons, walls]);
 
   const visibleTokens = useMemo(
     () => tokens.filter(isTokenVisibleToPlayer),
@@ -8690,6 +8797,38 @@ export default function PlayerView() {
                       <Shield className="w-4 h-4 text-amber-400 shrink-0" />
                       {isFull && <span className="flex-1 text-left">Switch to DM Mode</span>}
                     </button>
+
+                    {/* Individual Vision Status Badge */}
+                    {visionConfig.enabled && visionConfig.visionMode === 'individual' && stationMode !== 'tv_table' && (
+                      <div
+                        className={`w-full flex items-center rounded-xl border ${
+                          isIndividualVisionActive
+                            ? 'bg-indigo-950/50 border-indigo-500/40 text-indigo-200'
+                            : 'bg-amber-950/50 border-amber-500/40 text-amber-200'
+                        } ${isFull ? 'px-2.5 py-2 gap-2 text-[11px] font-mono' : 'p-2.5 justify-center'}`}
+                        title={
+                          isIndividualVisionActive && claimedVisionInfo
+                            ? `Individual Vision Active: ${claimedVisionInfo.label}${claimedToken?.torchLit ? ' + Torch (40 ft)' : ''}`
+                            : 'Individual Vision is enabled — claim your character token to see from your own sight range'
+                        }
+                      >
+                        <Eye className={`w-4 h-4 shrink-0 ${isIndividualVisionActive ? 'text-indigo-400' : 'text-amber-400'}`} />
+                        {isFull && (
+                          <div className="flex flex-col flex-1 min-w-0">
+                            <span className="font-bold truncate">
+                              {isIndividualVisionActive
+                                ? `Individual • ${claimedVisionInfo?.radiusFt ?? 15} ft`
+                                : 'Claim Hero for Vision'}
+                            </span>
+                            {isIndividualVisionActive && claimedVisionInfo && (
+                              <span className="text-[9px] text-indigo-300/80 truncate">
+                                {claimedVisionInfo.label}{claimedToken?.torchLit ? ' • 🔥 Torch 40ft' : ''}
+                              </span>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    )}
 
                     {/* Glow Light toggle (Stavros) */}
                     {claimedToken && (/stavros/i.test(claimedToken.name || '') || (claimedToken as any).canGlowLight) && (
@@ -9612,6 +9751,7 @@ export default function PlayerView() {
         <DynamicLightingLayer
           walls={walls}
           tokens={tokens}
+          characters={compendiumCharacters}
           gridSize={gridSize}
           mapDimensions={mapDimensions}
           isPlayerView={true}
@@ -10014,6 +10154,31 @@ export default function PlayerView() {
                     />
                   </div>
                 </div>
+
+                {/* Torch Light Toggle (Player / Ally Tokens) */}
+                {!isMonsterToken(currentToken) && !currentToken.isMonster && currentToken.category !== 'monster' && currentToken.isPlayer !== false && (
+                  <div className="bg-zinc-900/90 border border-orange-500/30 rounded-xl p-2.5 flex items-center justify-between">
+                    <div className="flex flex-col">
+                      <span className="text-[9px] text-orange-300 uppercase font-bold tracking-wider font-mono flex items-center gap-1">
+                        <Flame className="w-3 h-3 text-orange-400" /> Torch Light
+                      </span>
+                      <span className="text-[9px] text-zinc-400 font-mono">20ft bright + 20ft dim</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleUpdateToken(currentToken.id, { torchLit: !currentToken.torchLit })}
+                      className={`px-2.5 py-1 rounded-lg text-[10px] font-bold font-mono transition-all cursor-pointer flex items-center gap-1 border ${
+                        currentToken.torchLit
+                          ? 'bg-orange-500/25 text-orange-200 border-orange-400/80 shadow-[0_0_12px_rgba(249,115,22,0.45)]'
+                          : 'bg-zinc-800 hover:bg-zinc-700 text-zinc-300 border-zinc-700'
+                      }`}
+                      title={currentToken.torchLit ? 'Extinguish carried torch' : 'Light a torch (40 ft warm light radius)'}
+                    >
+                      <Flame className={`w-3 h-3 ${currentToken.torchLit ? 'text-orange-300 animate-pulse' : 'text-zinc-400'}`} />
+                      <span>{currentToken.torchLit ? 'Torch Lit' : 'Light Torch'}</span>
+                    </button>
+                  </div>
+                )}
 
                 {/* Special Effects: Glowing Halo (character-specific) */}
 {canTokenHaveHalo(currentToken.name) && (

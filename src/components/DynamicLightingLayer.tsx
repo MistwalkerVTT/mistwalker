@@ -1,6 +1,7 @@
 import React, { useMemo, useEffect, useRef, useState, useCallback } from 'react';
 import { Layer, Group, Rect, Circle, Line, Text, Shape, Image as KonvaImage } from 'react-konva';
 import { WallSegment, VisionConfig, DoorState, WallType, CampaignMode, isMonsterToken, AnimatedFeature } from '../types';
+import type { Character } from '../types/character';
 import {
   computeVisibilityPolygon,
   VisionSource,
@@ -11,11 +12,14 @@ import {
   isLineOfSightBlocked,
   isWallOccluding
 } from '../lib/visionEngine';
+import { resolveCharacterVisionRadiusFt, TORCH_LIGHT_RADIUS_FT } from '../lib/characterVision';
 import { unionFlatPolygons } from '../lib/polygonClippingService';
 
 interface DynamicLightingLayerProps {
   walls: WallSegment[];
   tokens: any[];
+  characters?: Character[];
+  selectedTokenId?: string | null;
   gridSize: number;
   mapDimensions: { width: number; height: number };
   isPlayerView?: boolean;
@@ -47,6 +51,8 @@ interface DynamicLightingLayerProps {
 export const DynamicLightingLayer: React.FC<DynamicLightingLayerProps> = React.memo(({
   walls,
   tokens,
+  characters,
+  selectedTokenId = null,
   gridSize,
   mapDimensions,
   isPlayerView = false,
@@ -77,11 +83,21 @@ export const DynamicLightingLayer: React.FC<DynamicLightingLayerProps> = React.m
   // Track hovered wall for eraser and visual feedback
   const [hoveredWallId, setHoveredWallId] = useState<string | null>(null);
 
+  const exploredStorageKey = useMemo(() => {
+    const mode = visionConfig.visionMode || 'shared';
+    if (isPlayerView) {
+      return mode === 'individual'
+        ? `mistwalker_explored_polygons_v1_ind_${claimedTokenId || 'unclaimed'}`
+        : 'mistwalker_explored_polygons_backup_v1';
+    }
+    return 'mistwalker_explored_polygons_backup_v1';
+  }, [isPlayerView, visionConfig.visionMode, claimedTokenId]);
+
   // Persistent memory of explored polygons across token movements
   const [exploredPolygons, setExploredPolygons] = useState<number[][]>(() => {
     if (typeof window === 'undefined') return [];
     try {
-      const stored = localStorage.getItem('mistwalker_explored_polygons_backup_v1');
+      const stored = localStorage.getItem(exploredStorageKey);
       if (stored) {
         const parsed = JSON.parse(stored);
         if (Array.isArray(parsed)) return parsed.slice(-150);
@@ -99,14 +115,14 @@ export const DynamicLightingLayer: React.FC<DynamicLightingLayerProps> = React.m
     const timer = setTimeout(() => {
       if (typeof window !== 'undefined') {
         try {
-          localStorage.setItem('mistwalker_explored_polygons_backup_v1', JSON.stringify(exploredPolygons.slice(-150)));
+          localStorage.setItem(exploredStorageKey, JSON.stringify(exploredPolygons.slice(-150)));
         } catch {
           // ignore quota
         }
       }
     }, 1000);
     return () => clearTimeout(timer);
-  }, [exploredPolygons]);
+  }, [exploredPolygons, exploredStorageKey]);
 
   // Reusable local scratch canvas for tight bounding-box blur (60 FPS high-performance feathering)
   const localScratchCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -178,9 +194,10 @@ export const DynamicLightingLayer: React.FC<DynamicLightingLayerProps> = React.m
     if (precomputedVisionSources) return precomputedVisionSources;
     if (!visionConfig.enabled) return prevVisionSourcesRef.current.list.length === 0 ? prevVisionSourcesRef.current.list : [];
 
-    // In player view and DM view, show shared party vision for all active player/ally tokens
+    const isIndividualMode = visionConfig.visionMode === 'individual';
+
     // Monster tokens strictly do NOT get vision and never pierce or remove fog of war
-    const activeVisionTokens = tokens.filter((t) => {
+    const allPlayerVisionTokens = tokens.filter((t) => {
       if ((t as any).isCondition) return false;
       if (t.hidden && isPlayerView) return false;
       const isAlly = t.category === 'ally' || !!(t as any).allyId;
@@ -193,14 +210,24 @@ export const DynamicLightingLayer: React.FC<DynamicLightingLayerProps> = React.m
       return !isMonster || isAlly || t.isPlayer === true || t.category === 'character';
     });
 
+    // In DM Preview + Individual Vision mode, preview the currently selected player token's exact individual sight
+    const dmSelectedPreviewToken =
+      !isPlayerView && visionConfig.dmPreviewMode && isIndividualMode && selectedTokenId
+        ? allPlayerVisionTokens.find((t) => t.id === selectedTokenId)
+        : null;
+
+    const activeVisionTokens = dmSelectedPreviewToken ? [dmSelectedPreviewToken] : allPlayerVisionTokens;
+
     const sources: VisionSource[] = [];
     for (const t of activeVisionTokens) {
-      const visionFeet = typeof t.visionRadius === 'number' ? t.visionRadius : 60;
+      const visionFeet = isIndividualMode
+        ? resolveCharacterVisionRadiusFt(t, characters)
+        : (typeof t.visionRadius === 'number' ? t.visionRadius : 60);
       if (visionFeet <= 0) continue;
       const radiusPx = (visionFeet / 5) * gridSize;
       const angle = t.visionAngle !== undefined ? t.visionAngle : 360;
       const direction = t.visionDirection !== undefined ? t.visionDirection : 0;
-      const tokenCenterOffset = (t.size * gridSize) / 2;
+      const tokenCenterOffset = ((t.size || 1) * gridSize) / 2;
 
       sources.push({
         id: t.id,
@@ -224,6 +251,54 @@ export const DynamicLightingLayer: React.FC<DynamicLightingLayerProps> = React.m
           color: '#fde68a'
         });
       }
+
+      // Carried Torch: 20ft bright + 20ft dim warm flame light (40ft total)
+      if ((t as any).torchLit) {
+        sources.push({
+          id: `torch-token-${t.id}`,
+          x: t.x + tokenCenterOffset,
+          y: t.y + tokenCenterOffset,
+          radiusPx: (TORCH_LIGHT_RADIUS_FT / 5) * gridSize,
+          angleDegrees: 360,
+          directionDegrees: 0,
+          color: '#f59e0b'
+        });
+      }
+    }
+
+    // In DM single-token preview mode, also show teammate torches / glow lights that are in direct LOS of the previewed token
+    if (dmSelectedPreviewToken) {
+      const pX = dmSelectedPreviewToken.x + ((dmSelectedPreviewToken.size || 1) * gridSize) / 2;
+      const pY = dmSelectedPreviewToken.y + ((dmSelectedPreviewToken.size || 1) * gridSize) / 2;
+      for (const other of allPlayerVisionTokens) {
+        if (other.id === dmSelectedPreviewToken.id) continue;
+        if (!(other as any).torchLit && !(other as any).glowLight) continue;
+        const oX = other.x + ((other.size || 1) * gridSize) / 2;
+        const oY = other.y + ((other.size || 1) * gridSize) / 2;
+        if (isLineOfSightBlocked({ x: pX, y: pY }, { x: oX, y: oY }, walls)) continue;
+        if ((other as any).glowLight) {
+          sources.push({
+            id: `glow-${other.id}`,
+            x: oX,
+            y: oY,
+            radiusPx: (40 / 5) * gridSize,
+            angleDegrees: 360,
+            directionDegrees: 0,
+            color: '#fde68a'
+          });
+        }
+        if ((other as any).torchLit) {
+          sources.push({
+            id: `torch-token-${other.id}`,
+            x: oX,
+            y: oY,
+            radiusPx: (TORCH_LIGHT_RADIUS_FT / 5) * gridSize,
+            angleDegrees: 360,
+            directionDegrees: 0,
+            color: '#f59e0b'
+          });
+        }
+      }
     }
 
     if (animatedFeatures) {
@@ -232,13 +307,14 @@ export const DynamicLightingLayer: React.FC<DynamicLightingLayerProps> = React.m
           const tx = (feat.x / 100) * mapDimensions.width;
           const ty = (feat.y / 100) * mapDimensions.height;
 
-          // In player view, torches in unvisited/sealed rooms behind walls must NOT provide vision
-          if (isPlayerView) {
+          // In player view or DM single-token preview, torches in unvisited/sealed rooms behind walls must NOT provide vision
+          if (isPlayerView || dmSelectedPreviewToken) {
             const hasLosToPlayer = activeVisionTokens.some(t => {
               const tX = t.x + ((t.size || 1) * gridSize) / 2;
               const tY = t.y + ((t.size || 1) * gridSize) / 2;
               const dist = Math.hypot(tX - tx, tY - ty);
-              const maxRange = (((t.visionRadius || 60) / 5) * gridSize) + 60;
+              const vFt = isIndividualMode ? resolveCharacterVisionRadiusFt(t, characters) : (t.visionRadius || 60);
+              const maxRange = ((vFt / 5) * gridSize) + 60;
               if (dist > maxRange) return false;
               return !isLineOfSightBlocked({ x: tX, y: tY }, { x: tx, y: ty }, walls);
             });
@@ -269,7 +345,7 @@ export const DynamicLightingLayer: React.FC<DynamicLightingLayerProps> = React.m
     }
     prevVisionSourcesRef.current = { sig, list: sources };
     return sources;
-  }, [precomputedVisionSources, tokens, gridSize, visionConfig.enabled, isPlayerView, claimedTokenId, animatedFeatures, mapDimensions, walls, reveals, polygonReveals]);
+  }, [precomputedVisionSources, tokens, characters, selectedTokenId, gridSize, visionConfig.enabled, visionConfig.visionMode, visionConfig.dmPreviewMode, isPlayerView, claimedTokenId, animatedFeatures, mapDimensions, walls, reveals, polygonReveals]);
 
   // Compute 2D visibility polygons via raycasting
   const activeFovPolygons: VisibilityPolygon[] = useMemo(() => {
@@ -280,18 +356,18 @@ export const DynamicLightingLayer: React.FC<DynamicLightingLayerProps> = React.m
     );
   }, [precomputedFovPolygons, visionSources, walls, mapDimensions, visionConfig.enabled]);
 
-  // Reset explored memory whenever fog is reset, hidden, or exploration memory disabled
+  // Reset explored memory whenever fog is reset, hidden, exploration memory disabled, or vision scope changes
   useEffect(() => {
     setExploredPolygons([]);
     lastRecordedPosBySourceRef.current = {};
     if (typeof window !== 'undefined') {
       try {
-        localStorage.removeItem('mistwalker_explored_polygons_backup_v1');
+        localStorage.removeItem(exploredStorageKey);
       } catch {
         // ignore
       }
     }
-  }, [fogResetKey, isFogVisible, visionConfig.enabled, visionConfig.explorationMemory]);
+  }, [fogResetKey, isFogVisible, visionConfig.enabled, visionConfig.explorationMemory, exploredStorageKey]);
 
   // Accumulate exploration memory per token only when that specific token moves significantly
   useEffect(() => {
