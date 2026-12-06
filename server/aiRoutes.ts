@@ -1159,6 +1159,132 @@ Keep the description punchy, evocative, and between 50 and 150 words.`;
 });
 
 /**
+ * POST /api/ai/animate-map
+ * Analyzes a battlemap image with Gemini Vision and generates a subtle, pixel-aware
+ * WebGL2 MapShaderPreset JSON following the subtle-map-animation skill guidelines.
+ */
+aiRouter.post("/animate-map", async (req, res) => {
+  const { imageBase64, sceneTitle } = req.body || {};
+  if (!imageBase64 || typeof imageBase64 !== "string") {
+    return res.status(400).json({ error: "Missing imageBase64" });
+  }
+
+  try {
+    const ai = getAI();
+    const isJpeg = imageBase64.startsWith("data:image/jpeg") || imageBase64.startsWith("data:image/jpg");
+    const isWebp = imageBase64.startsWith("data:image/webp");
+    const mimeType = isJpeg ? "image/jpeg" : isWebp ? "image/webp" : "image/png";
+    const base64Data = imageBase64.includes(",") ? imageBase64.split(",")[1] : imageBase64;
+
+    const systemPrompt = `You are a technical VFX artist designing subtle, non-intrusive WebGL2 battlemap animations for a D&D VTT.
+Analyze the entire top-down battlemap image and output ONLY a valid JSON object matching this exact schema:
+{
+  "name": "Short evocative preset name (2-5 words)",
+  "spores": boolean,
+  "globalWater": boolean,
+  "globalAstral": boolean,
+  "features": [
+    {
+      "id": "unique-kebab-id",
+      "label": "Short human label (e.g., Central Arcane Orb, North Brazier)",
+      "type": "pulse_glow" | "shimmer" | "water" | "fog" | "glint" | "cloud_sheen",
+      "enabled": true,
+      "x": number (0 to 100, percentage from LEFT edge),
+      "y": number (0 to 100, percentage from TOP edge),
+      "radius": number (1.2 to 18.0, percentage of min(width,height)),
+      "aspect": number (0.5 to 2.2, 1.0 = circle, >1 = wider oval, <1 = taller oval),
+      "color": "#rrggbb" hex color matching the painted light/element,
+      "intensity": number (0.5 to 1.3),
+      "speed": number (0.4 to 1.2),
+      "opacity": number (0.18 to 0.95)
+    }
+  ]
+}
+
+STRICT VISUAL QUALITY RULES (learned from production maps):
+1. Set "globalWater": true ONLY if the map has large cyan/blue/turquoise ocean, moat, river, or lagoon water surrounding structures. Otherwise false.
+2. Set "globalAstral": true ONLY if the map floats in a purple/magenta Astral Sea, nebula, or deep-space void. Otherwise false.
+3. Set "spores": true for subtle drifting dust motes/stardust in dungeons, caves, forests, or space maps; false only for bright sterile interiors.
+4. Choose 3 to 7 high-value focal zones ONLY where the artwork visibly warrants motion:
+   - "pulse_glow": glowing rooms, braziers, torches, runes, portals, lava/magic pits, arcane helms.
+   - "shimmer": crystal orbs, mirrors, brine tanks, magic pools, celestial orreries.
+   - "water": localized springs, fountains, basins, pools (skip if globalWater already covers it).
+   - "fog": canyons, chasms, crypt mist — ALWAYS keep fog opacity LOW (0.18 to 0.28) and use cool slate colors (#64748b or #94a3b8), NEVER bright grey, so combat floors never wash out.
+   - "glint": treasure chests, hoards, gold seals, gems (small radius 1.5 to 3.0).
+   - "cloud_sheen": open-air courtyards, rooftops, glass rotundas (slow speed 0.35 to 0.55).
+5. Place (x, y) accurately on the exact visual feature in the image. Be tasteful and subtle—less is more.`;
+
+    const response = await ai.models.generateContent({
+      model: "gemini-3-flash-preview",
+      contents: [
+        {
+          inlineData: {
+            data: base64Data,
+            mimeType
+          }
+        },
+        sceneTitle
+          ? `Analyze this battlemap ("${sceneTitle}") and return the subtle WebGL2 animation preset JSON.`
+          : "Analyze this battlemap and return the subtle WebGL2 animation preset JSON."
+      ],
+      config: {
+        systemInstruction: systemPrompt,
+        responseMimeType: "application/json"
+      }
+    });
+
+    const rawText = (response.text || "").trim();
+    const cleaned = rawText.replace(/^```(?:json)?/i, "").replace(/```$/i, "").trim();
+    const parsed = JSON.parse(cleaned);
+
+    const ALLOWED_TYPES = new Set(["pulse_glow", "shimmer", "water", "fog", "glint", "cloud_sheen"]);
+    const clamp = (v: any, min: number, max: number, fallback: number) => {
+      const n = Number(v);
+      if (!Number.isFinite(n)) return fallback;
+      return Math.max(min, Math.min(max, n));
+    };
+
+    const rawFeatures = Array.isArray(parsed.features) ? parsed.features.slice(0, 12) : [];
+    const features = rawFeatures
+      .filter((f: any) => f && ALLOWED_TYPES.has(f.type))
+      .map((f: any, idx: number) => {
+        const type = f.type as string;
+        const hex = typeof f.color === "string" && /^#[0-9a-fA-F]{6}$/.test(f.color) ? f.color : "#38bdf8";
+        return {
+          id: typeof f.id === "string" && f.id.trim() ? f.id.trim().slice(0, 48) : `ai-zone-${idx + 1}`,
+          label: typeof f.label === "string" && f.label.trim() ? f.label.trim().slice(0, 48) : `Zone ${idx + 1}`,
+          type,
+          enabled: f.enabled !== false,
+          x: Math.round(clamp(f.x, 1, 99, 50) * 10) / 10,
+          y: Math.round(clamp(f.y, 1, 99, 50) * 10) / 10,
+          radius: Math.round(clamp(f.radius, 1.0, 24.0, 4.0) * 10) / 10,
+          aspect: Math.round(clamp(f.aspect, 0.4, 2.5, 1.0) * 100) / 100,
+          color: hex,
+          intensity: Math.round(clamp(f.intensity, 0.3, 1.5, 0.9) * 100) / 100,
+          speed: Math.round(clamp(f.speed, 0.2, 2.0, 0.75) * 100) / 100,
+          opacity: Math.round(clamp(f.opacity, 0.1, type === "fog" ? 0.35 : 0.95, type === "fog" ? 0.24 : 0.8) * 100) / 100,
+        };
+      });
+
+    const preset = {
+      id: `ai-custom-${Date.now()}`,
+      name: typeof parsed.name === "string" && parsed.name.trim()
+        ? parsed.name.trim().slice(0, 64)
+        : (sceneTitle ? `${sceneTitle} (AI Shader)` : "AI Subtle Map Shader"),
+      spores: parsed.spores !== false,
+      globalWater: Boolean(parsed.globalWater),
+      globalAstral: Boolean(parsed.globalAstral),
+      features,
+    };
+
+    res.json({ preset });
+  } catch (err: any) {
+    console.error("[AI] animate-map error:", err);
+    res.status(500).json({ error: err.message || "Failed to generate map animation preset" });
+  }
+});
+
+/**
  * POST /api/ai/chat-lore
  */
 aiRouter.post("/chat-lore", async (req, res) => {

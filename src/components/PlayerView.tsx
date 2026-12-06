@@ -75,7 +75,7 @@ import { getImageTransform } from '../lib/canvasTransforms';
 import { DND_CONDITIONS } from '../data/defaultTokens';
 import { AnimatedFeaturesKonvaImage, AnimatedFeature, WeatherEffectType } from './AnimatedMapOverlay';
 import { WebGLMapShaderKonvaImage } from './WebGLMapShaderKonvaImage';
-import { getMapShaderPreset } from '../data/mapShaderPresets';
+import { getMapShaderPreset, type MapShaderPreset } from '../data/mapShaderPresets';
 import { DiceTableOverlay } from './DiceTableOverlay';
 import { MapLoadingSpinDial } from './MapLoadingSpinDial';
 import { ArenaLoadingScreen } from './arena';
@@ -265,6 +265,7 @@ interface SyncState {
   boardAnimatedEnabled?: boolean;
   boardWeatherEffect?: WeatherEffectType;
   mapShaderEnabled?: boolean;
+  mapShaderConfig?: MapShaderPreset | null;
   characters?: Character[];
   combatants?: Combatant[];
   effects?: VttEffectInstance[];
@@ -1914,6 +1915,7 @@ export default function PlayerView() {
   const [boardAnimatedFeatures, setBoardAnimatedFeatures] = useState<AnimatedFeature[]>(() => Array.isArray(initialBackup?.boardAnimatedFeatures) ? initialBackup.boardAnimatedFeatures : []);
   const [boardAnimatedEnabled, setBoardAnimatedEnabled] = useState<boolean>(() => initialBackup?.boardAnimatedEnabled !== undefined ? initialBackup.boardAnimatedEnabled : true);
   const [mapShaderEnabled, setMapShaderEnabled] = useState<boolean>(() => initialBackup?.mapShaderEnabled !== undefined ? initialBackup.mapShaderEnabled : true);
+  const [syncedMapShaderConfig, setSyncedMapShaderConfig] = useState<MapShaderPreset | null>(() => initialBackup?.mapShaderConfig ?? null);
   const [boardWeatherEffect, setBoardWeatherEffect] = useState<WeatherEffectType>(() => initialBackup?.boardWeatherEffect || 'none');
   const [roomAnnotations, setRoomAnnotations] = useState<RoomAnnotation[]>(() => Array.isArray(initialBackup?.roomAnnotations) ? normalizeRoomAnnotations(initialBackup.roomAnnotations) : []);
   const [renderMode, setRenderMode] = useState<'2d' | '3d'>('2d');
@@ -1969,8 +1971,8 @@ export default function PlayerView() {
   const pingTextRef = useRef<HTMLSpanElement | null>(null);
   const lastMoveUndoRef = useRef<{ tokenId: string; x: number; y: number } | null>(null);
   const activeMapShaderPreset = useMemo(
-    () => getMapShaderPreset(imageFile, activeSceneInfo),
-    [imageFile, activeSceneInfo]
+    () => syncedMapShaderConfig ?? getMapShaderPreset(imageFile, activeSceneInfo),
+    [syncedMapShaderConfig, imageFile, activeSceneInfo]
   );
 
   // Character Seizing / Claiming
@@ -3035,6 +3037,7 @@ export default function PlayerView() {
       }
       if (state.boardAnimatedEnabled !== undefined) setBoardAnimatedEnabled(state.boardAnimatedEnabled);
       if (state.mapShaderEnabled !== undefined) setMapShaderEnabled(state.mapShaderEnabled);
+      if (state.mapShaderConfig !== undefined) setSyncedMapShaderConfig(state.mapShaderConfig ?? null);
       if (state.boardWeatherEffect) setBoardWeatherEffect(state.boardWeatherEffect);
       if (state.gridSize) setGridSize(state.gridSize);
       if (state.gridVisible !== undefined) setGridVisible(state.gridVisible);

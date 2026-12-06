@@ -45,14 +45,15 @@ if (typeof window !== 'undefined') {
 }
 import useImage from 'use-image';
 import 'gifler';
-import { generateDescription, chatWithLore, generateTTS, chatWithAutoDM, checkActionRules, generateVoiceScript, checkApiKeyStatus } from './services/aiService';
+import { generateDescription, generateMapShaderConfig, chatWithLore, generateTTS, chatWithAutoDM, checkActionRules, generateVoiceScript, checkApiKeyStatus } from './services/aiService';
 import { audioNarration, NARRATION_VOICES, getNarrationVoice } from './services/audioNarrationService';
 import { ApiKeyModal } from './components/ApiKeyModal';
 import { CombatTracker } from './components/CombatTracker';
 import { LeftSidebar } from './components/LeftSidebar';
 import { AnimatedMapOverlay, AnimatedFeaturesKonvaImage } from './components/AnimatedMapOverlay';
 import { WebGLMapShaderKonvaImage } from './components/WebGLMapShaderKonvaImage';
-import { getMapShaderPreset, isCoastalKeepSceneTitle } from './data/mapShaderPresets';
+import { MapShaderStudioPanel } from './components/MapShaderStudioPanel';
+import { getMapShaderPreset, isCoastalKeepSceneTitle, type MapShaderPreset } from './data/mapShaderPresets';
 import { DiceTableOverlay } from './components/DiceTableOverlay';
 import { DdbDiceRollEvent } from './types/dice';
 import { evaluateDiceFormula } from './types/hud';
@@ -1509,10 +1510,46 @@ export default function App() {
   const [boardAnimatedFeatures, setBoardAnimatedFeatures] = useState<AnimatedFeature[]>([]);
   const [boardAnimatedEnabled, setBoardAnimatedEnabled] = useState<boolean>(true);
   const [mapShaderEnabled, setMapShaderEnabled] = useState<boolean>(true);
-  const activeMapShaderPreset = useMemo(
+  const [customMapShaderConfig, setCustomMapShaderConfig] = useState<MapShaderPreset | null>(null);
+  const [showMapShaderStudio, setShowMapShaderStudio] = useState<boolean>(false);
+  const [pickingShaderFeatureId, setPickingShaderFeatureId] = useState<string | null>(null);
+  const [isAiAnimatingMap, setIsAiAnimatingMap] = useState<boolean>(false);
+  const builtInMapShaderPreset = useMemo(
     () => getMapShaderPreset(imageFile, activeSceneInfo),
     [imageFile, activeSceneInfo]
   );
+  const activeMapShaderPreset = customMapShaderConfig ?? builtInMapShaderPreset;
+
+  const handleAiAutoAnimateMap = useCallback(async () => {
+    if (!image || !image.naturalWidth || !image.naturalHeight) {
+      toast.error('Load a battlemap image first to run AI Auto-Animate.');
+      return;
+    }
+    setIsAiAnimatingMap(true);
+    try {
+      const maxDim = 1024;
+      const scale = Math.min(1, maxDim / Math.max(image.naturalWidth, image.naturalHeight));
+      const off = document.createElement('canvas');
+      off.width = Math.max(1, Math.round(image.naturalWidth * scale));
+      off.height = Math.max(1, Math.round(image.naturalHeight * scale));
+      const ctx = off.getContext('2d');
+      if (!ctx) throw new Error('Canvas unavailable');
+      ctx.drawImage(image, 0, 0, off.width, off.height);
+      const dataUrl = off.toDataURL('image/jpeg', 0.85);
+
+      const generated = await generateMapShaderConfig(dataUrl, activeSceneInfo?.sceneTitle);
+      setCustomMapShaderConfig(generated);
+      setMapShaderEnabled(true);
+      toast.success(
+        `AI animated "${generated.name}" (${generated.features.length} zones${generated.globalWater ? ' + Water Key' : ''}${generated.globalAstral ? ' + Astral Sea' : ''})`
+      );
+    } catch (err: any) {
+      console.error('[MapShaderStudio] AI Auto-Animate failed:', err);
+      toast.error(err?.message || 'AI Auto-Animate failed. Check your Gemini API key in Settings.');
+    } finally {
+      setIsAiAnimatingMap(false);
+    }
+  }, [image, activeSceneInfo?.sceneTitle]);
   const [boardWeatherEffect, setBoardWeatherEffect] = useState<WeatherEffectType>('none');
   const [boardPlacingAnimatedType, setBoardPlacingAnimatedType] = useState<AnimatedFeatureType | null>(null);
   const [boardPlacingTemplate, setBoardPlacingTemplate] = useState<Partial<AnimatedFeature> | null>(null);
@@ -2595,6 +2632,7 @@ export default function App() {
       boardAnimatedEnabled: boardAnimatedEnabled,
       boardWeatherEffect: boardWeatherEffect,
       mapShaderEnabled: mapShaderEnabled,
+      mapShaderConfig: activeMapShaderPreset,
       scene3d: scene3d,
       characters: compendiumCharacters,
       combatants: sortedCombatTrackerCombatants,
@@ -2612,7 +2650,7 @@ export default function App() {
         mapHeight: dims.height,
       }
     });
-  }, [getMapDimensions, imageFile, activeSceneInfo, tokens, compendiumMonsters, combatTrackerCombatants, prepareTokensForSync, walls, gridSize, gridOpacity, gridVisible, gridOffsetX, gridOffsetY, isFogVisible, fogResetKey, reveals, polygonReveals, visionConfig, roomAnnotations, mapRotation, boardAnimatedFeatures, boardAnimatedEnabled, boardWeatherEffect, mapShaderEnabled, scene3d, compendiumCharacters, sortedCombatTrackerCombatants, combatTrackerRound, combatTrackerTurnIndex, showCombatTracker]);
+  }, [getMapDimensions, imageFile, activeSceneInfo, tokens, compendiumMonsters, combatTrackerCombatants, prepareTokensForSync, walls, gridSize, gridOpacity, gridVisible, gridOffsetX, gridOffsetY, isFogVisible, fogResetKey, reveals, polygonReveals, visionConfig, roomAnnotations, mapRotation, boardAnimatedFeatures, boardAnimatedEnabled, boardWeatherEffect, mapShaderEnabled, activeMapShaderPreset, scene3d, compendiumCharacters, sortedCombatTrackerCombatants, combatTrackerRound, combatTrackerTurnIndex, showCombatTracker]);
 
   const broadcastFullStateRef = useRef<() => void>(() => {});
   useEffect(() => {
@@ -2680,10 +2718,11 @@ export default function App() {
         boardAnimatedFeatures,
         boardAnimatedEnabled,
         boardWeatherEffect,
-        mapShaderEnabled
+        mapShaderEnabled,
+        mapShaderConfig: activeMapShaderPreset
       });
     }
-  }, [boardAnimatedFeatures, boardAnimatedEnabled, boardWeatherEffect, mapShaderEnabled]);
+  }, [boardAnimatedFeatures, boardAnimatedEnabled, boardWeatherEffect, mapShaderEnabled, activeMapShaderPreset]);
 
   useEffect(() => {
     activeMapIdRef.current = activeMapId;
@@ -3944,6 +3983,13 @@ export default function App() {
     setBoardAnimatedFeatures(loadedFeatures);
     setBoardAnimatedEnabled(loadedFeaturesEnabled);
     setBoardWeatherEffect(loadedWeather);
+    setCustomMapShaderConfig((scene as any).mapShaderConfig ?? null);
+    if ((scene as any).mapShaderEnabled !== undefined) {
+      setMapShaderEnabled(Boolean((scene as any).mapShaderEnabled));
+    } else {
+      setMapShaderEnabled(true);
+    }
+    setPickingShaderFeatureId(null);
     setScene3d((scene as any).scene3d);
 
     if (mapsDataRef.current[targetSlot]) {
@@ -4245,6 +4291,8 @@ export default function App() {
         boardAnimatedFeatures: boardAnimatedFeatures,
         boardAnimatedEnabled: boardAnimatedEnabled,
         boardWeatherEffect: boardWeatherEffect,
+        ...(customMapShaderConfig ? { mapShaderConfig: customMapShaderConfig } : {}),
+        mapShaderEnabled: mapShaderEnabled,
         ...(scene3d ? { scene3d } : {}),
         updatedAt: Date.now()
       };
@@ -7698,6 +7746,29 @@ export default function App() {
           x: ((pointer?.x ?? 0) - stage.x()) / scale,
           y: ((pointer?.y ?? 0) - stage.y()) / scale
         };
+
+    // One-shot click-to-place for Map Animation Studio zone positioning
+    if (pickingShaderFeatureId) {
+      const dims = getMapDimensions();
+      if (dims.width > 0 && dims.height > 0) {
+        const pctX = Math.max(0, Math.min(100, Math.round((point.x / dims.width) * 1000) / 10));
+        const pctY = Math.max(0, Math.min(100, Math.round((point.y / dims.height) * 1000) / 10));
+        const base = activeMapShaderPreset
+          ? { ...activeMapShaderPreset, features: activeMapShaderPreset.features.map(f => ({ ...f })) }
+          : null;
+        if (base) {
+          setCustomMapShaderConfig({
+            ...base,
+            features: base.features.map(f =>
+              f.id === pickingShaderFeatureId ? { ...f, x: pctX, y: pctY } : f
+            ),
+          });
+          setMapShaderEnabled(true);
+        }
+      }
+      setPickingShaderFeatureId(null);
+      return;
+    }
 
     // Check if the click occurred on a room hotspot badge/label or token before starting hold-ping or stage drag
     let clickedNode = e.target;
@@ -11656,25 +11727,61 @@ export default function App() {
               );
             })()}
 
-            {/* Active WebGL2 Subtle Map Shader Quick Toggle (DM Live Switch) */}
-            {mapType === 'image' && image && activeMapShaderPreset && (
-              <button
-                type="button"
-                onClick={() => setMapShaderEnabled(prev => !prev)}
-                title={`Toggle ${activeMapShaderPreset.name} (synced to Player View)`}
-                className={`absolute top-3 right-3 z-40 px-3 py-1.5 rounded-full text-[11px] font-mono font-semibold backdrop-blur-md border transition-all flex items-center gap-1.5 shadow-lg ${
-                  mapShaderEnabled
-                    ? 'bg-sky-950/85 border-sky-400/60 text-sky-200 hover:bg-sky-900/90'
-                    : 'bg-zinc-950/85 border-zinc-600/60 text-zinc-400 hover:text-zinc-200 hover:border-zinc-400'
-                }`}
-              >
-                <span
-                  className={`w-2 h-2 rounded-full ${
-                    mapShaderEnabled ? 'bg-sky-400 animate-pulse' : 'bg-zinc-500'
-                  }`}
+            {/* Active WebGL2 Subtle Map Shader Quick Controls & Studio Drawer (Works on ANY Battlemap) */}
+            {mapType === 'image' && image && (
+              <>
+                <div className="absolute top-3 right-3 z-40 flex items-center gap-1.5">
+                  {activeMapShaderPreset && (
+                    <button
+                      type="button"
+                      onClick={() => setMapShaderEnabled(prev => !prev)}
+                      title={`Toggle ${activeMapShaderPreset.name} (synced to Player View)`}
+                      className={`px-3 py-1.5 rounded-full text-[11px] font-mono font-semibold backdrop-blur-md border transition-all flex items-center gap-1.5 shadow-lg ${
+                        mapShaderEnabled
+                          ? 'bg-sky-950/85 border-sky-400/60 text-sky-200 hover:bg-sky-900/90'
+                          : 'bg-zinc-950/85 border-zinc-600/60 text-zinc-400 hover:text-zinc-200 hover:border-zinc-400'
+                      }`}
+                    >
+                      <span
+                        className={`w-2 h-2 rounded-full ${
+                          mapShaderEnabled ? 'bg-sky-400 animate-pulse' : 'bg-zinc-500'
+                        }`}
+                      />
+                      <span>Shader: {mapShaderEnabled ? 'ON' : 'OFF'}</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setShowMapShaderStudio(prev => !prev)}
+                    title="Open Map Animation Studio (AI Auto-Animate & Live Shader Controls)"
+                    className={`px-3 py-1.5 rounded-full text-[11px] font-mono font-semibold backdrop-blur-md border transition-all flex items-center gap-1.5 shadow-lg ${
+                      showMapShaderStudio
+                        ? 'bg-indigo-600/90 border-indigo-400 text-white'
+                        : 'bg-zinc-950/85 border-sky-500/45 text-sky-200 hover:bg-sky-950/85 hover:border-sky-400'
+                    }`}
+                  >
+                    <Sparkles className="w-3.5 h-3.5 text-sky-300" />
+                    <span>{activeMapShaderPreset ? 'Studio' : 'Animate Map'}</span>
+                  </button>
+                </div>
+
+                <MapShaderStudioPanel
+                  isOpen={showMapShaderStudio}
+                  onClose={() => setShowMapShaderStudio(false)}
+                  enabled={mapShaderEnabled}
+                  onToggleEnabled={() => setMapShaderEnabled(prev => !prev)}
+                  preset={activeMapShaderPreset}
+                  builtInPreset={builtInMapShaderPreset}
+                  onChangePreset={(next) => {
+                    setCustomMapShaderConfig(next);
+                    if (next) setMapShaderEnabled(true);
+                  }}
+                  pickingFeatureId={pickingShaderFeatureId}
+                  onStartPickPosition={setPickingShaderFeatureId}
+                  onAiAutoAnimate={handleAiAutoAnimateMap}
+                  isAiAnalyzing={isAiAnimatingMap}
                 />
-                <span>Subtle Map Shader: {mapShaderEnabled ? 'ON' : 'OFF'}</span>
-              </button>
+              </>
             )}
 
             {/* Active Placing & Polygon Drawing Banner */}

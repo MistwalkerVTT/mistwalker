@@ -628,7 +628,7 @@ export const WebGLMapShaderKonvaImage: React.FC<WebGLMapShaderKonvaImageProps> =
       gl.deleteShader(vs);
       gl.deleteShader(fs);
     };
-  }, [image, preset.id]);
+  }, [image]);
 
   const activeSource: CanvasImageSource =
     !fallbackToStatic && shaderReady && glCanvasRef.current

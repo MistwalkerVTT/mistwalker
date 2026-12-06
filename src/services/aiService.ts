@@ -159,6 +159,26 @@ export async function generateDescription(imageBase64: string): Promise<string> 
   }
 }
 
+export async function generateMapShaderConfig(
+  imageBase64: string,
+  sceneTitle?: string
+): Promise<import('../data/mapShaderPresets').MapShaderPreset> {
+  const res = await fetch("/api/ai/animate-map", {
+    method: "POST",
+    headers: getAiHeaders(),
+    body: JSON.stringify({ imageBase64, sceneTitle })
+  });
+  if (!res.ok) {
+    const errBody = await res.json().catch(() => ({}));
+    throw new Error(errBody.error || `Server returned ${res.status}`);
+  }
+  const data = await res.json();
+  if (!data?.preset) {
+    throw new Error("Server returned an empty animation preset");
+  }
+  return data.preset;
+}
+
 export async function chatWithLore(
   history: { role: 'user' | 'model', parts: {text?: string, inlineData?: {mimeType: string, data: string}}[] }[],
   message: string,
