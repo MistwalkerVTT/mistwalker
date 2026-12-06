@@ -1,0 +1,1109 @@
+const fs = require('fs');
+const path = require('path');
+const { initializeApp } = require('firebase/app');
+const { getFirestore, doc, setDoc } = require('firebase/firestore');
+const { getAuth, signInAnonymously } = require('firebase/auth');
+
+const NOW = Date.now();
+const CAMPAIGN_ID = 'aboard-the-osmorton';
+const CHAPTER_ID = 'chap-osmorton-main';
+const MAP_URL = '/assets/maps/osmorton/osmorton_four_decks.jpg';
+const MAP_W = 1024;
+const MAP_H = 682;
+const GRID_SIZE = 20; // ~110 ft length (~440 px) / 5 ft = 22 sq => 20 px/sq
+
+const TOK = {
+  kalinas: '/assets/tokens/osmorton/kalinas_drustran.jpg',
+  daniella: '/assets/tokens/osmorton/daniella_drustran.jpg',
+  alana: '/assets/tokens/osmorton/alana_mithraisel.jpg',
+  farsi: '/assets/tokens/osmorton/farsi_stonecutter.jpg',
+  thomas: '/assets/tokens/osmorton/thomas_regania.jpg',
+  william: '/assets/tokens/osmorton/william_torrund.jpg',
+  gunnar: '/assets/tokens/osmorton/gunnar_torrund.jpg',
+  infectedSailor: '/assets/tokens/osmorton/infected_sailor.jpg',
+  infectedOoze: '/assets/tokens/osmorton/infected_blood_ooze.jpg',
+  lesserOoze: '/assets/tokens/osmorton/lesser_infected_blood_ooze.jpg',
+  sahuagin: '/assets/tokens/osmorton/sahuagin.jpg',
+  sahuaginPriestess: '/assets/tokens/osmorton/sahuagin_priestess.jpg',
+  spinedDevil: '/assets/tokens/osmorton/spined_devil.jpg',
+};
+
+// Helper: % to px
+const pxX = (pct) => Math.round((pct / 100) * MAP_W);
+const pxY = (pct) => Math.round((pct / 100) * MAP_H);
+
+function makeWall(id, x1Pct, y1Pct, x2Pct, y2Pct, wallType = 'normal', doorState = undefined) {
+  const x1 = pxX(x1Pct);
+  const y1 = pxY(y1Pct);
+  const x2 = pxX(x2Pct);
+  const y2 = pxY(y2Pct);
+  const wall = {
+    id,
+    p1: { x: x1, y: y1 },
+    p2: { x: x2, y: y2 },
+    points: [x1, y1, x2, y2],
+    wallType,
+    type: wallType,
+    blocksLight: wallType !== 'window',
+    blocksSight: wallType !== 'window',
+    blocksMovement: true,
+  };
+  if (doorState) {
+    wall.doorState = doorState;
+    wall.isOpen = doorState === 'open';
+  }
+  return wall;
+}
+
+function makeZone(id, sceneId, roomNumber, roomName, xPct, yPct, wPct, hPct, color, boxedText, dmNotes, monsters = [], treasure = [], lightLevel = 'inherit') {
+  return {
+    id,
+    type: 'room',
+    campaignId: CAMPAIGN_ID,
+    sceneId,
+    roomNumber,
+    roomName,
+    label: `${roomNumber} - ${roomName}`,
+    pdfSection: 'Aboard the Osmorton',
+    color,
+    lightLevel,
+    boxedText,
+    dmNotes,
+    monsters,
+    treasure,
+    bounds: { x: xPct, y: yPct, width: wPct, height: hPct },
+    polygonPoints: [
+      xPct, yPct,
+      xPct + wPct, yPct,
+      xPct + wPct, yPct + hPct,
+      xPct, yPct + hPct,
+    ],
+    createdAt: NOW,
+    updatedAt: NOW,
+  };
+}
+
+function makeBadge(id, sceneId, label, xPct, yPct, icon, dmNotes, visibleToPlayers = true) {
+  return {
+    id,
+    type: 'badge',
+    campaignId: CAMPAIGN_ID,
+    sceneId,
+    label,
+    roomName: label,
+    icon,
+    visibleToPlayers,
+    bounds: { x: xPct, y: yPct, width: 4, height: 3 },
+    boxedText: '',
+    dmNotes,
+    color: '#f59e0b',
+    createdAt: NOW,
+    updatedAt: NOW,
+  };
+}
+
+function makeToken({ id, name, xPct, yPct, size = 1, category = 'ally', isPlayer = false, isMonster = false, hp = 20, maxHp = 20, ac = 12, avatarUrl = '', monsterId = undefined, hidden = false, speed = 30 }) {
+  const tok = {
+    id,
+    name,
+    category,
+    isPlayer,
+    isMonster,
+    avatarUrl,
+    url: avatarUrl,
+    x: pxX(xPct),
+    y: pxY(yPct),
+    size,
+    hp,
+    maxHp,
+    currentHp: hp,
+    ac,
+    speed,
+    hidden,
+    visionEnabled: !isMonster,
+    visionRadius: 60,
+  };
+  if (monsterId) tok.monsterId = monsterId;
+  return tok;
+}
+
+// ---------------------------------------------------------------------------
+// 1. CUSTOM MONSTERS (PDF pp. 14-15)
+// ---------------------------------------------------------------------------
+const CUSTOM_MONSTERS = [
+  {
+    monsterId: 'osmorton-lesser-infected-blood-ooze',
+    name: 'Lesser Infected Blood Ooze',
+    size: 'Small',
+    type: 'Ooze',
+    alignment: 'Unaligned',
+    ac: 11,
+    hp: 22,
+    hpFormula: '(5d6 + 5)',
+    speed: '20 ft., climb 20 ft.',
+    str: 8,
+    dex: 12,
+    con: 13,
+    int: 1,
+    wis: 6,
+    cha: 1,
+    damageResistances: 'acid, cold, lightning, slashing',
+    conditionImmunities: 'blinded, charmed, deafened, exhaustion, frightened, prone',
+    senses: 'passive Perception 8',
+    languages: '—',
+    challenge: '1 (200 XP)',
+    proficiencyBonus: 2,
+    avatarUrl: TOK.lesserOoze,
+    traits: [
+      {
+        name: 'Amorphous',
+        description: 'The pudding can move through a space as narrow as 1 inch wide without squeezing.',
+      },
+      {
+        name: 'Infectious Form',
+        description: 'The ooze is composed of a disgusting mass of infected blood. A creature that touches the ooze or hits it with a melee attack while within 5 feet of it must succeed on a DC 10 Constitution saving throw or become afflicted by vile blood for 1 minute. An afflicted creature takes additional damage from the ooze\'s pseudopod attack (included in the attack).',
+      },
+      {
+        name: 'Spider Climb',
+        description: 'The pudding can climb difficult surfaces, including upside down on ceilings, without needing to make an ability check.',
+      },
+    ],
+    actions: [
+      {
+        name: 'Pseudopod',
+        type: 'attack',
+        attackBonus: 3,
+        reachRange: 'reach 5 ft., one target',
+        damage: '4 (1d6 + 1) bludgeoning + 3 (1d6) necrotic (or 10 [3d6] necrotic if afflicted by vile blood)',
+        description: 'Melee Weapon Attack: +3 to hit, reach 5 ft., one target. Hit: 4 (1d6 + 1) bludgeoning damage plus 3 (1d6) necrotic damage, or 10 (3d6) necrotic damage if the target is afflicted by vile blood.',
+      },
+    ],
+    source: 'Aboard the Osmorton',
+    isCustom: true,
+    createdAt: NOW,
+    updatedAt: NOW,
+  },
+  {
+    monsterId: 'osmorton-infected-blood-ooze',
+    name: 'Infected Blood Ooze',
+    size: 'Small',
+    type: 'Ooze',
+    alignment: 'Unaligned',
+    ac: 12,
+    hp: 45,
+    hpFormula: '(10d6 + 10)',
+    speed: '20 ft., climb 20 ft.',
+    str: 12,
+    dex: 15,
+    con: 13,
+    int: 1,
+    wis: 6,
+    cha: 1,
+    damageResistances: 'acid, cold, lightning, slashing',
+    conditionImmunities: 'blinded, charmed, deafened, exhaustion, frightened, prone',
+    senses: 'passive Perception 8',
+    languages: '—',
+    challenge: '2 (450 XP)',
+    proficiencyBonus: 2,
+    avatarUrl: TOK.infectedOoze,
+    traits: [
+      {
+        name: 'Amorphous',
+        description: 'The pudding can move through a space as narrow as 1 inch wide without squeezing.',
+      },
+      {
+        name: 'Infectious Form',
+        description: 'The ooze is composed of a disgusting mass of infected blood. A creature that touches the ooze or hits it with a melee attack while within 5 feet of it must succeed on a DC 12 Constitution saving throw or become afflicted by vile blood for 1 minute. An afflicted creature takes additional damage from the ooze\'s pseudopod attack (included in the attack).',
+      },
+      {
+        name: 'Spider Climb',
+        description: 'The pudding can climb difficult surfaces, including upside down on ceilings, without needing to make an ability check.',
+      },
+    ],
+    actions: [
+      {
+        name: 'Pseudopod',
+        type: 'attack',
+        attackBonus: 4,
+        reachRange: 'reach 5 ft., one target',
+        damage: '9 (2d6 + 2) bludgeoning + 3 (1d6) necrotic (or 10 [3d6] necrotic if afflicted by vile blood)',
+        description: 'Melee Weapon Attack: +4 to hit, reach 5 ft., one target. Hit: 9 (2d6 + 2) bludgeoning damage plus 3 (1d6) necrotic damage, or 10 (3d6) necrotic damage if the target is afflicted by vile blood.',
+      },
+    ],
+    source: 'Aboard the Osmorton',
+    isCustom: true,
+    createdAt: NOW,
+    updatedAt: NOW,
+  },
+  {
+    monsterId: 'osmorton-infected-sailor',
+    name: 'Infected Sailor',
+    size: 'Medium',
+    type: 'Humanoid',
+    alignment: 'Chaotic Evil',
+    ac: 14,
+    acNotes: '(studded leather)',
+    hp: 44,
+    hpFormula: '(8d8 + 8)',
+    speed: '30 ft.',
+    str: 12,
+    dex: 14,
+    con: 13,
+    int: 12,
+    wis: 14,
+    cha: 6,
+    conditionImmunities: 'charmed, frightened, poisoned',
+    senses: 'passive Perception 12',
+    languages: 'any two languages',
+    challenge: '2 (450 XP)',
+    proficiencyBonus: 2,
+    avatarUrl: TOK.infectedSailor,
+    traits: [
+      {
+        name: 'Volatile Death',
+        description: 'When the sailor dies, it explodes in a wave of blood. Each creature within 5 feet of the sailor must succeed on a DC 12 Dexterity saving throw or take 5 (1d10) necrotic damage.',
+      },
+    ],
+    actions: [
+      {
+        name: 'Multiattack',
+        type: 'multiattack',
+        description: 'The sailor makes two attacks with its infected blade.',
+      },
+      {
+        name: 'Infected Blade',
+        type: 'attack',
+        attackBonus: 4,
+        reachRange: 'reach 5 ft., one target',
+        damage: '5 (1d6 + 2) slashing + 7 (2d6) necrotic',
+        description: 'Melee Weapon Attack: +4 to hit, reach 5 ft., one target. Hit: 5 (1d6 + 2) slashing damage plus 7 (2d6) necrotic damage.',
+      },
+      {
+        name: 'Infectious Vomit',
+        type: 'special',
+        reachRange: '5-ft wide, 20-ft long line',
+        damage: '14 (4d6) necrotic (DC 12 Dex save)',
+        description: 'The sailor vomits a spray of blackened blood in a 5-foot wide, 20-foot long line. Each creature in the area must succeed on a DC 12 Dexterity saving throw or take 14 (4d6) necrotic damage.',
+      },
+    ],
+    source: 'Aboard the Osmorton',
+    isCustom: true,
+    createdAt: NOW,
+    updatedAt: NOW,
+  },
+];
+
+// ---------------------------------------------------------------------------
+// 2. HANDOUTS (Crew Roster + Secret Notes #1-#6 from PDF pp. 12-13)
+// ---------------------------------------------------------------------------
+const HANDOUTS = [
+  {
+    id: 'osmorton_handout_crew_roster',
+    title: 'Crew of The Osmorton',
+    subtitle: 'Passenger Reference Roster',
+    category: 'lore',
+    themeStyle: 'parchment',
+    campaignId: CAMPAIGN_ID,
+    chapterId: CHAPTER_ID,
+    sceneTitle: 'The Osmorton — Voyage & Investigation',
+    content: [
+      'Aboard the trade vessel The Osmorton — 5-day voyage to the city of Tergaron.',
+      '',
+      '• Kalinas Drustran — Captain (Aasimar)',
+      '• Daniella Drustran — Quartermaster (Human)',
+      '• Alana Mithraisel — Navigator (Elf)',
+      '• Farsi Stonecutter — Chef (Dwarf)',
+      '• Thomas Regania — Surgeon (Human)',
+      '• William Torrund — Deckhand (Human, twin brother)',
+      '• Gunnar Torrund — Deckhand (Human, twin brother)',
+    ].join('\n'),
+    signature: '— Manifest of The Osmorton',
+    sealText: 'OSM',
+    isSharedWithParty: true,
+    dmSecretNotes: 'Give this to players after Crew Introductions so they don\'t have to scramble for NPC names.',
+    createdAt: NOW,
+    updatedAt: NOW,
+  },
+  {
+    id: 'osmorton_handout_secret_1',
+    title: 'Secret Note #1 — Confidential',
+    subtitle: 'Private Observation (Do Not Show Other Players)',
+    category: 'secret',
+    themeStyle: 'dark_obsidian',
+    campaignId: CAMPAIGN_ID,
+    chapterId: CHAPTER_ID,
+    sceneTitle: 'The Osmorton — Voyage & Investigation',
+    content: [
+      'You are INFECTED by a neural parasite. It has corrupted your thoughts and now you wish to spread the infection and avoid detection at all costs.',
+      '',
+      'You can spread this parasite via a bite or blood-on-blood contact, but it takes about a minute for infection to set in. Your mind will be sacrificed should you become discovered as survival instincts take over, but until then you act completely normal except for these items:',
+      '• You are afraid of fire',
+      '• You have blackened blood',
+      '• You only eat meat',
+      '',
+      'If you "share your secret with a player", you infect them. You may ONLY do this if you are alone with them; otherwise the parasite will prevent this dangerous action as it could lead to detection, which is to be avoided above all else.',
+      '',
+      'The other infected members of the crew are Thomas, Daniella, and Gunnar. Message your DM if you have additional questions!',
+    ].join('\n'),
+    sealText: 'INF',
+    isSharedWithParty: false,
+    dmSecretNotes: 'INFECTED PLAYER CARD! Always include this note. Assign either to the player closest to the exploding head / strongest roleplayer, or deal face-down randomly.',
+    createdAt: NOW,
+    updatedAt: NOW,
+  },
+  {
+    id: 'osmorton_handout_secret_2',
+    title: 'Secret Note #2 — Confidential',
+    subtitle: 'Private Observation (Do Not Share Out of Character)',
+    category: 'secret',
+    themeStyle: 'parchment',
+    campaignId: CAMPAIGN_ID,
+    chapterId: CHAPTER_ID,
+    sceneTitle: 'The Osmorton — Voyage & Investigation',
+    content: [
+      'You noticed Thomas looking down at the potatoes on his tray with an offended, disgusted look when he turned around earlier. This is strange given he shoveled down an extra helping of them last night! Maybe that incident has him more disturbed than he is letting on!',
+      '',
+      'And now that you think about it… you lost track of most members of the crew after the incident on deck. The only person you know couldn\'t have been involved is Captain Drustran, who you know was on the main deck the entire time!',
+    ].join('\n'),
+    sealText: '#2',
+    isSharedWithParty: false,
+    dmSecretNotes: 'TRUE CLUE: Thomas is infected (eats only meat now). Captain Kalinas Drustran is genuinely innocent and stayed on deck the whole time.',
+    createdAt: NOW,
+    updatedAt: NOW,
+  },
+  {
+    id: 'osmorton_handout_secret_3',
+    title: 'Secret Note #3 — Confidential',
+    subtitle: 'Private Observation (Do Not Share Out of Character)',
+    category: 'secret',
+    themeStyle: 'parchment',
+    campaignId: CAMPAIGN_ID,
+    chapterId: CHAPTER_ID,
+    sceneTitle: 'The Osmorton — Voyage & Investigation',
+    content: [
+      'You noticed that the blood around Thomas\'s cheek was discolored. It reminds you of that strange oil that was covering the survivor and Daniella. He cleaned it up pretty quickly and you are quite sure no one else saw it. Maybe that wound is worse than he is letting on!',
+      '',
+      'You also don\'t recall seeing Gunnar for a long time. You know that with the meal Farsi has prepared, the dwarven cook would have had to have been actively cooking and readying ingredients for hours, so it seems unlikely he would have had time to slip away.',
+    ].join('\n'),
+    sealText: '#3',
+    isSharedWithParty: false,
+    dmSecretNotes: 'TRUE CLUE: Thomas has blackened blood (infected). Farsi Stonecutter is innocent and was busy in the galley.',
+    createdAt: NOW,
+    updatedAt: NOW,
+  },
+  {
+    id: 'osmorton_handout_secret_4',
+    title: 'Secret Note #4 — Confidential',
+    subtitle: 'Private Observation (Do Not Share Out of Character)',
+    category: 'secret',
+    themeStyle: 'parchment',
+    campaignId: CAMPAIGN_ID,
+    chapterId: CHAPTER_ID,
+    sceneTitle: 'The Osmorton — Voyage & Investigation',
+    content: [
+      'Thinking back on the incident on the deck, you are pretty sure everyone disappeared for some period of time except Captain Drustran. He was on the deck the entire time for sure. He has been vigilant about manning the wheel of the ship. You remember hearing him talk about some shallow patches and reefs that he makes sure to avoid!',
+      '',
+      'You do also note that when you tried to get down to the kitchen in the middle of the night for a drink, the door to the lower deck was locked. Seems strange to keep guests locked up on the top deck and unable to access food and drink. Also, none of you were up on deck when the man was spotted in the water… are they in on something together, or is that just paranoia?',
+    ].join('\n'),
+    sealText: '#4',
+    isSharedWithParty: false,
+    dmSecretNotes: 'RED HERRING TRUTH: Captain Drustran is genuinely concerned about shallow reefs. The crew locks the Lower Deck door at night to prevent cargo theft after losing a high-value asset a few years ago.',
+    createdAt: NOW,
+    updatedAt: NOW,
+  },
+  {
+    id: 'osmorton_handout_secret_5',
+    title: 'Secret Note #5 — Confidential',
+    subtitle: 'Private Observation (Do Not Share Out of Character)',
+    category: 'secret',
+    themeStyle: 'parchment',
+    campaignId: CAMPAIGN_ID,
+    chapterId: CHAPTER_ID,
+    sceneTitle: 'The Osmorton — Voyage & Investigation',
+    content: [
+      'While walking through the ship not long after the incident, you saw Thomas swaying back and forth down one of the hallways. It almost looked as if he was going to pass out, but he also gave a very strange glare at one of the lanterns used to light the hall as if he were angry at it. Perhaps he has a headache and is sensitive to the bright lights?',
+      '',
+      'You also noticed Daniella shifting around in the alcohol cabinet. She gave you a suspicious look when she spotted you, closed the cabinet, and walked away. She didn\'t have anything to drink last night… perhaps she has a drinking problem?',
+    ].join('\n'),
+    sealText: '#5',
+    isSharedWithParty: false,
+    dcCheck: {
+      skill: 'Wisdom (Insight)',
+      dc: 16,
+      onSuccess: 'DC 16 Insight reveals Daniella is lying about the alcohol cabinet (she was poisoning bottles). DC 14 Insight reveals Thomas is lying about light sensitivity (he fears fire).',
+    },
+    dmSecretNotes: 'DOUBLE TRUE CLUE! Thomas fears fire (lantern) — if asked, lies about headache/herbs (DC 14 Insight spots lie). Daniella was poisoning the alcohol cabinet — if asked, claims she needed a drink to calm her nerves (DC 16 Insight spots lie).',
+    createdAt: NOW,
+    updatedAt: NOW,
+  },
+  {
+    id: 'osmorton_handout_secret_6',
+    title: 'Secret Note #6 — Confidential',
+    subtitle: 'Private Observation (Do Not Share Out of Character)',
+    category: 'secret',
+    themeStyle: 'parchment',
+    campaignId: CAMPAIGN_ID,
+    chapterId: CHAPTER_ID,
+    sceneTitle: 'The Osmorton — Voyage & Investigation',
+    content: [
+      'Gunnar and William have been almost attached at the hip since you got aboard the ship, so how is it that so much time passed before William noticed his twin was missing? Could William be the reason his brother is missing and that\'s why no one else noticed for so long?',
+      '',
+      'You also overheard Alana speaking to herself earlier. It sounded as if she was repeating something over and over again, but you couldn\'t tell exactly what she was saying. You certainly overheard the captain\'s name during the spiel. She also seemed to be quite nervous when she was doing this, fidgeting her fingers and breathing heavily.',
+    ].join('\n'),
+    sealText: '#6',
+    isSharedWithParty: false,
+    dmSecretNotes: 'RED HERRING TRUTH: William kicks Gunnar out of their cabin a few days a week so he can write privately in his journal (he was writing about the morning\'s horror). Alana was rehearsing how to tell Captain Drustran she received a job offer on another ship closer to home (she will tell the party in private if asked).',
+    createdAt: NOW,
+    updatedAt: NOW,
+  },
+];
+
+// ---------------------------------------------------------------------------
+// 3. WALLS & DOORS (Shared across all 3 scenes on the 4-deck map)
+// ---------------------------------------------------------------------------
+const SHIP_WALLS = [
+  // --- HOLD (Top-Left: x 2..47%, y 19.5..43.5%) ---
+  // Outer hull box (simplified polygon following ship curvature)
+  makeWall('w_hold_top', 2.4, 20.5, 34.5, 20.2),
+  makeWall('w_hold_bow_top', 34.5, 20.2, 46.8, 31.5),
+  makeWall('w_hold_bow_bot', 46.8, 31.5, 34.5, 42.8),
+  makeWall('w_hold_bot', 34.5, 42.8, 2.4, 42.2),
+  makeWall('w_hold_stern', 2.4, 42.2, 2.4, 20.5),
+  // Aft Hold Bulkhead + Locked Door
+  makeWall('w_hold_bh1_top', 14.1, 20.4, 14.1, 29.0),
+  makeWall('w_hold_bh1_door', 14.1, 29.0, 14.1, 33.8, 'door', 'locked'),
+  makeWall('w_hold_bh1_bot', 14.1, 33.8, 14.1, 42.5),
+  // Fore Hold Bulkhead + Closed Door
+  makeWall('w_hold_bh2_top', 33.8, 20.3, 33.8, 29.0),
+  makeWall('w_hold_bh2_door', 33.8, 29.0, 33.8, 33.8, 'door', 'closed'),
+  makeWall('w_hold_bh2_bot', 33.8, 33.8, 33.8, 42.7),
+
+  // --- LOWER DECK (Top-Right: x 52..96%, y 18.5..47%) ---
+  makeWall('w_low_top', 58.0, 18.8, 84.5, 19.5),
+  makeWall('w_low_stern_top', 52.3, 24.0, 58.0, 18.8),
+  makeWall('w_low_stern', 52.3, 24.0, 52.3, 41.5),
+  makeWall('w_low_stern_bot', 52.3, 41.5, 58.0, 46.5),
+  makeWall('w_low_bot', 58.0, 46.5, 84.5, 46.0),
+  makeWall('w_low_bow_top', 84.5, 19.5, 95.8, 32.8),
+  makeWall('w_low_bow_bot', 95.8, 32.8, 84.5, 46.0),
+  // Aft Crew Quarters bulkhead + doors
+  makeWall('w_low_aft_bh_top', 63.1, 19.2, 63.1, 28.5),
+  makeWall('w_low_aft_bh_door', 63.1, 28.5, 63.1, 32.8, 'door', 'closed'),
+  makeWall('w_low_aft_bh_bot', 63.1, 32.8, 63.1, 46.2),
+  // Crew bunks divider
+  makeWall('w_low_bunk_div', 52.5, 32.6, 59.5, 32.6),
+  // Holding Cell / Medical Bay (bottom-mid cabin)
+  makeWall('w_low_cell_top', 63.1, 35.2, 67.0, 35.2),
+  makeWall('w_low_cell_door', 67.0, 35.2, 70.3, 35.2, 'door', 'locked'),
+  makeWall('w_low_cell_right', 70.3, 35.2, 70.3, 46.2),
+  // Fore Cabins bulkhead + doors
+  makeWall('w_low_fore_bh_top', 84.0, 19.8, 84.0, 26.8),
+  makeWall('w_low_fore_door_n', 84.0, 26.8, 84.0, 30.8, 'door', 'closed'),
+  makeWall('w_low_fore_mid', 84.0, 30.8, 84.0, 34.8),
+  makeWall('w_low_fore_door_s', 84.0, 34.8, 84.0, 38.8, 'door', 'closed'),
+  makeWall('w_low_fore_bh_bot', 84.0, 38.8, 84.0, 45.8),
+  makeWall('w_low_fore_div', 84.0, 32.8, 95.5, 32.8),
+
+  // --- MAIN DECK (Bottom-Left: x 2..44%, y 54..83%) ---
+  // Aft Passenger Cabin bulkhead + door (locks Lower Deck access at night)
+  makeWall('w_main_aft_top', 12.2, 54.8, 12.2, 66.2),
+  makeWall('w_main_aft_door', 12.2, 66.2, 12.2, 70.8, 'door', 'closed'),
+  makeWall('w_main_aft_bot', 12.2, 70.8, 12.2, 82.0),
+  // Fore Passenger Cabin bulkhead + door
+  makeWall('w_main_fore_top', 33.6, 55.2, 33.6, 66.2),
+  makeWall('w_main_fore_door', 33.6, 66.2, 33.6, 70.8, 'door', 'closed'),
+  makeWall('w_main_fore_bot', 33.6, 70.8, 33.6, 81.8),
+];
+
+// ---------------------------------------------------------------------------
+// 4. ANIMATED FEATURES (Warm Lanterns + Subtle Ocean Waves)
+// ---------------------------------------------------------------------------
+const SHIP_ANIMATED_FEATURES = [
+  // Ocean water patches surrounding the 4 deck plans
+  { id: 'anim_water_nw', type: 'water', x: 6, y: 12, radius: 14, intensity: 0.7, speed: 0.5, opacity: 0.45, label: 'Open Sea (NW)' },
+  { id: 'anim_water_ne', type: 'water', x: 92, y: 12, radius: 14, intensity: 0.7, speed: 0.5, opacity: 0.45, label: 'Open Sea (NE)' },
+  { id: 'anim_water_mid', type: 'water', x: 49, y: 49, radius: 13, intensity: 0.75, speed: 0.55, opacity: 0.45, label: 'Ship Wake' },
+  { id: 'anim_water_sw', type: 'water', x: 10, y: 92, radius: 14, intensity: 0.7, speed: 0.5, opacity: 0.45, label: 'Open Sea (SW)' },
+  { id: 'anim_water_se', type: 'water', x: 88, y: 92, radius: 14, intensity: 0.7, speed: 0.5, opacity: 0.45, label: 'Open Sea (SE)' },
+  // Flickering lanterns on decks & cabins
+  { id: 'anim_lantern_hold', type: 'torch', x: 25.5, y: 22.0, radius: 4.0, intensity: 0.85, speed: 0.9, opacity: 0.75, color: '#f59e0b', label: 'Hold Oil Lantern' },
+  { id: 'anim_lantern_mess', type: 'torch', x: 72.5, y: 20.5, radius: 4.5, intensity: 1.0, speed: 0.85, opacity: 0.8, color: '#fbbf24', label: 'Mess Hall Lantern' },
+  { id: 'anim_lantern_lower_aft', type: 'torch', x: 58.8, y: 40.5, radius: 3.8, intensity: 0.85, speed: 0.85, opacity: 0.75, color: '#f59e0b', label: 'Lower Hall Lantern' },
+  { id: 'anim_lantern_main_n', type: 'torch', x: 24.5, y: 55.5, radius: 4.5, intensity: 1.0, speed: 0.9, opacity: 0.8, color: '#fbbf24', label: 'Main Deck Port Lantern' },
+  { id: 'anim_lantern_main_s', type: 'torch', x: 24.5, y: 81.2, radius: 4.5, intensity: 1.0, speed: 0.9, opacity: 0.8, color: '#fbbf24', label: 'Main Deck Starboard Lantern' },
+  { id: 'anim_lantern_helm', type: 'torch', x: 54.5, y: 76.5, radius: 4.5, intensity: 1.0, speed: 0.9, opacity: 0.8, color: '#fbbf24', label: 'Quarterdeck Stern Lantern' },
+];
+
+// ---------------------------------------------------------------------------
+// 5. ROOM ZONES & BADGES FACTORY (13 Rooms + 7 Badges across all 4 decks)
+// ---------------------------------------------------------------------------
+function buildZonesForScene(sceneId) {
+  return [
+    // THE HOLD (Top-Left)
+    makeZone(
+      `z_${sceneId}_h1`, sceneId, 'H1', 'Hold — Aft Cargo Bay',
+      2.5, 20.5, 11.5, 21.8, '#92400e',
+      'Rows of heavy oak ale casks and lashed crates crowd this dimly lit timber hold. The scent of damp wood, pitch, and malt hangs thick in the air.',
+      'Filled almost entirely with barrels of ale bound for Tergaron. The door into the Hold is kept LOCKED—only crew members carry keys. Tight maneuvering room between crates.',
+      [], [], 'dim'
+    ),
+    makeZone(
+      `z_${sceneId}_h2`, sceneId, 'H2', 'Hold — Midship Cargo & Stairs',
+      14.2, 20.3, 19.5, 22.3, '#b45309',
+      'A central mast pillar and heavy cargo grates break up stacks of ale barrels. A wooden stair rises toward the Lower Deck above.',
+      'Locked access from the Lower Deck stairs. Only crew members hold keys. During the Day 2 search, play out searches from Main Deck -> Lower Deck -> Hold so players have time to discuss secrets before finding Gunnar.',
+      [], [], 'dim'
+    ),
+    makeZone(
+      `z_${sceneId}_h3`, sceneId, 'H3', 'Hold — Fore Cargo Bay (Gunnar Found)',
+      33.9, 22.0, 12.6, 19.2, '#d97706',
+      'The hull narrows toward the bow, packed tightly with barrels and supply crates. Behind a stack of casks lies a motionless figure.',
+      'DAY 2 SEARCH CLIMAX: Gunnar Torrund is passed out here behind a stack of barrels, bruised and battered with a clearly humanoid bite mark on his arm. Thomas lured Gunnar down here, knocked him out when he struggled, and infected him. Gunnar wakes up remembering nothing. The NPC with the search group shouts for an immediate Lower Deck crew meeting.',
+      ['Gunnar Torrund (Infected — Unconscious)'], [], 'dim'
+    ),
+
+    // LOWER DECK (Top-Right)
+    makeZone(
+      `z_${sceneId}_l1`, sceneId, 'L1', 'Lower Deck — Crew Quarters',
+      52.5, 21.0, 10.5, 23.0, '#0284c7',
+      'Compact timber berths line the aft hull, holding narrow crew bunks, sea chests, and personal belongings.',
+      'Lodgings for William & Gunnar Torrund (and Farsi/Alana). RED HERRING (Secret Note #6): William kicks Gunnar out a few days a week to write privately in his journal—explaining why they were separated after the deck incident.',
+      [], [], 'dim'
+    ),
+    makeZone(
+      `z_${sceneId}_l2`, sceneId, 'L2', 'Lower Deck — Mess Hall & Galley',
+      63.2, 19.2, 20.6, 16.0, '#ea580c',
+      'A long wooden dining table comfortably seats both crew and passengers, flanked by Farsi\'s galley stove, a well-stocked alcohol cabinet, and stacks of well-worn playing cards.',
+      'HUB OF SOCIAL DEDUCTION & COMBAT:\n• Night 1: Cards, rum, and Farsi\'s meal.\n• Day 2 Lunch: Thomas asks for extra fish (eats only meat!), bandage soaked with blood & yellow pus; Gunnar noticed missing (DC 13 Int check recalls seeing him on deck 1 hr ago).\n• Secret Note #5: Daniella caught poisoning bottles in the alcohol cabinet (DC 16 Insight spots her lie).\n• Crew Meeting / Parasitic Combat: Thomas\'s jaw splits open -> 4x Lesser Infected Blood Oozes (APL 5-6) or 4x Infected Blood Oozes (APL 7-8) + 1x Infected Sailor + 1x Spined Devil.\n• Day 3 Dinner: Kalinas accuses Daniella; she reveals she poisoned the last meal (dead in 1 week without Vileblood Antidote / cleansing).\n• Day 4 Breakfast: Kalinas knocks out Daniella and declares he will scuttle the ship.',
+      ['Infected Sailor (Thomas)', '4x Lesser Infected Blood Ooze', '1x Spined Devil'], ['Well-stocked alcohol cabinet (some bottles poisoned by Daniella!)'], 'bright'
+    ),
+    makeZone(
+      `z_${sceneId}_l3`, sceneId, 'L3', 'Lower Deck — Medical Bay / Infirmary',
+      70.5, 35.3, 13.3, 10.7, '#10b981',
+      'Shelves of dried herbs, bandages, surgical knives, and tinctures line this cramped shipboard infirmary.',
+      'Surgeon Thomas Regania\'s workspace. Day 1: Thomas treats Farsi\'s stove burn here. Day 2 Lunch: Thomas flees here after his numb, pus-leaking cheek wound is noticed. Secret Note #5: Thomas glared angrily at a hall lantern nearby (deep fear of fire; DC 14 Insight catches his light-sensitivity lie).',
+      [], ['Healer\'s kits, bandages, herbal tinctures'], 'dim'
+    ),
+    makeZone(
+      `z_${sceneId}_l4`, sceneId, 'L4', 'Lower Deck — Reinforced Holding Cell',
+      63.2, 35.3, 7.1, 10.7, '#dc2626',
+      'A single small cabin reinforced with heavy iron-banded oak timbers and a stout exterior lock, built to detain unruly passengers.',
+      'After Parasitic Combat, Daniella holds a knife to Gunnar\'s throat while Farsi restrains William; Captain Drustran asks the party to help escort Gunnar into this holding cell.',
+      [], [], 'dim'
+    ),
+    makeZone(
+      `z_${sceneId}_l5`, sceneId, 'L5', 'Lower Deck — Captain & Quartermaster Cabins',
+      84.1, 21.5, 11.4, 22.8, '#7c3aed',
+      'Two tidy forward cabins with sturdy timber bunks, brass lanterns, and navigation chests reserved for the ship\'s officers.',
+      'Private quarters for Captain Kalinas & Quartermaster Daniella Drustran (and Navigator Alana Mithraisel). Note: The door from the Main Deck to the Lower Deck is locked at night to prevent cargo theft (Secret Note #4 red herring).',
+      [], ['Ship\'s log, navigation charts, Hold keys'], 'dim'
+    ),
+
+    // MAIN DECK (Bottom-Left)
+    makeZone(
+      `z_${sceneId}_m1`, sceneId, 'M1', 'Main Deck — Aft Passenger Cabin',
+      2.2, 56.0, 9.9, 25.0, '#2563eb',
+      'A modest stern cabin offering one sturdy timber bed with ample floor space for additional sleeping bags.',
+      'Passenger lodgings provided by Captain Drustran. Guests are kept on the Main Deck overnight while the crew locks the Lower Deck.',
+      [], [], 'bright'
+    ),
+    makeZone(
+      `z_${sceneId}_m2`, sceneId, 'M2', 'Main Deck — Open Deck & Rowboats',
+      12.3, 54.2, 21.2, 28.6, '#0ea5e9',
+      'Salt spray drifts across sun-bleached planks. Rowboats hang lashed along both gunwales, with central cargo grates and stairs rising fore and aft to the Quarterdeck.',
+      'KEY EVENTS:\n• Day 2 Morning: Daniella dives into black oil to haul aboard the nameless survivor. He bites a chunk out of Thomas\'s cheek; Kalinas impales him; his skull erupts in black blood & a 3-inch neural parasite (AC 17) dashes overboard.\n• Day 2 Night: Sahuagin Assault! Frightened sahuagin climb aboard fleeing infected waters; Daniella shoots one with a crossbow to force combat. Sahuagin try to throw crew overboard to sharks below.\n  - APL 5: 6x Sahuagin, 2x Sahuagin Priestess\n  - APL 6: + 1x Water Weird\n  - APL 7: 4x Sahuagin, 1x Priestess, 1x Sahuagin Baron\n  - APL 8: 4x Sahuagin, 2x Priestess, 1x Sahuagin Baron',
+      ['6x Sahuagin', '2x Sahuagin Priestess'], ['Rowboats on port and starboard rails'], 'bright'
+    ),
+    makeZone(
+      `z_${sceneId}_m3`, sceneId, 'M3', 'Main Deck — Fore Passenger Cabin',
+      33.8, 56.5, 9.8, 24.0, '#3b82f6',
+      'Two angled bunks tuck neatly into the narrowing bow, lit by a swaying brass lantern.',
+      'Passenger lodgings for the party. After Parasitic Combat, Captain Drustran orders everyone to bunk together and sleep in two armed shifts.',
+      [], [], 'bright'
+    ),
+
+    // QUARTERDECK (Bottom-Right)
+    makeZone(
+      `z_${sceneId}_q1`, sceneId, 'Q1', 'Quarterdeck — Aft Helm',
+      52.8, 56.5, 11.0, 24.5, '#f59e0b',
+      'The elevated stern deck houses the ship\'s great wooden steering wheel, offering a commanding view of the entire Main Deck and the surrounding sea.',
+      'Captain Kalinas Drustran stays vigilantly at the helm (Secret Notes #2 & #4 confirm his alibi; he is avoiding shallow reefs).\n• Day 4 (Drustan\'s Last Stand): Kalinas retreats up here alone and threatens to shoot anyone who climbs the stairs while threatening to scuttle the ship—a bluff to flush out the remaining infected!',
+      ['Captain Kalinas Drustran'], [], 'bright'
+    ),
+    makeZone(
+      `z_${sceneId}_q2`, sceneId, 'Q2', 'Quarterdeck — Fore Observation Deck',
+      83.5, 57.5, 9.0, 22.5, '#14b8a6',
+      'An elevated bow platform surrounding the foremast, ideal for spotting hazards, whales, or distant islands.',
+      'Navigator Alana Mithraisel\'s lookout post. Day 1: Spotting breaching whales. Day 2: Debris field of the burnt ship spotted ahead. Day 3: Uncharted Lonely Island spotted in the distance.',
+      [], [], 'bright'
+    ),
+
+    // DESCRIPTIVE BADGES (Stairs, Grates, Wheel, Rowboats)
+    makeBadge(`b_${sceneId}_hold_stairs`, sceneId, 'Stairs up to Lower Deck (Locked)', 28.8, 30.8, 'stairs-up', 'Locked door at top of stairs; only crew hold keys.'),
+    makeBadge(`b_${sceneId}_lower_stairs`, sceneId, 'Stairs to Main Deck / Hold', 77.8, 31.0, 'stairs-up', 'Connects Lower Deck to Main Deck above and Hold below. Locked at night.'),
+    makeBadge(`b_${sceneId}_main_aft_stairs`, sceneId, 'Stairs to Quarterdeck', 10.2, 62.5, 'stairs-up', 'Leads up to Aft Quarterdeck & Helm.'),
+    makeBadge(`b_${sceneId}_main_fore_stairs`, sceneId, 'Stairs to Foredeck', 31.8, 67.5, 'stairs-up', 'Leads up to Fore Observation Platform.'),
+    makeBadge(`b_${sceneId}_helm_wheel`, sceneId, 'Ship\'s Wheel (Helm)', 62.0, 68.0, 'sign', 'Captain Drustran\'s helm station.'),
+    makeBadge(`b_${sceneId}_rowboats`, sceneId, 'Rowboats (Port & Starboard)', 22.5, 53.5, 'sign', 'Rowboats accessible from Main Deck rails (used in Drustan\'s Day 3 marooning proposal).'),
+    makeBadge(`b_${sceneId}_alcohol`, sceneId, 'Alcohol Cabinet', 69.5, 20.5, 'sign', 'Open to guests if reasonable. Daniella poisons bottles here (Secret Note #5, DC 16 Insight).', false),
+  ];
+}
+
+// ---------------------------------------------------------------------------
+// 6. STORY BEATS, GENERAL FEATURES, NPCS & ENCOUNTERS (PDF Digest)
+// ---------------------------------------------------------------------------
+const STORY_BEATS = [
+  {
+    id: 'beat_1_intro',
+    phase: 'hook',
+    title: 'Adventure Introduction — All Aboard',
+    trigger: 'Start of the one-shot as the party boards The Osmorton',
+    boxedText: 'You find yourselves stepping aboard a trade ship called The Osmorton. Your party needs to travel to the city of Tergaron several hundred miles away and aboard a ship is the fastest method by far. You spoke with the captain, a handsome aasimar man by the name of Kalinas Drustran, and he offered you lodgings on the main deck for a reasonable price. The trip is expected to take five days and during that time you will be provided food, water, and all of your other basic needs.\n\nThe crew is rather small, consisting of seven individuals in total. There is Captain Drustran, whom you\'ve already met, and his wife Daniella, a human woman that serves as the Quartermaster for the ship. The navigator is an elvish woman named Alana Mithraisel and the chef is a stout dwarf named Farsi Stonecutter. There is a human surgeon, Thomas Regania, who makes sure everyone stays healthy during the crew\'s many voyages, and the final two members of the crew are two human brothers — William and Gunnar Torrund — who serve as deckhands.',
+    dmNotes: 'Introduce the crew in stages (Kalinas & Daniella -> sweaty twins William & Gunnar -> Alana with her rerouting map -> Thomas treating Farsi\'s burn below deck -> passenger cabins on Main Deck). Give players the Crew Roster handout. Enjoy a pleasant Day 1: fair skies, breaching whales, card games, rum, and Farsi\'s delicious dinner.',
+    relatedRooms: ['M1', 'M2', 'M3', 'L2'],
+  },
+  {
+    id: 'beat_2_debris',
+    phase: 'arrival',
+    title: 'Day 2 Morning — The Man Amongst the Debris',
+    trigger: 'During breakfast on Day 2',
+    boxedText: 'Looking over the edge of the ship, you see a ragged man sprawled out on top of a scorched piece of wood. He is covered in a strange black oil and the water around him is also dyed with this strange, thick liquid. Daniella does not hesitate, however, and dives into the water to retrieve the man. Further in the distance are the remnants of a ship floating in the ocean — the bits that haven\'t sunk to the bottom of the ocean at least. Splintered and scorched boards are spread all throughout the area, but from this distance you can\'t see any other survivors.\n\nDaniella reaches the board and climbs on top of it next to the man. She leans her face next to his before turning back to the ship — "He\'s breathing!" She tries to shake him awake, but it doesn\'t seem to work. She is covered in that strange oil as well, but seems to pay no mind as she drags the man off of the board and starts swimming him back towards the ship in a wondrous display of strength and grace.',
+    dmNotes: 'Daniella becomes INFECTED from swimming in the black oily sludge. Once hoisted onto Main Deck, Thomas waves smelling herbs under his nose. The man snaps awake and bites a chunk out of Thomas\'s cheek (infecting Thomas!). Kalinas impales him with his rapier; the body rises again—let a PC finish it with one attack (no full combat).',
+    relatedRooms: ['M2'],
+  },
+  {
+    id: 'beat_3_parasite_burst',
+    phase: 'event',
+    title: 'Day 2 — Skull Eruption & Neural Parasite',
+    trigger: 'About 1 minute after the nameless survivor is killed on deck',
+    boxedText: 'About a minute after the incident, the back of the nameless man\'s head erupts in a spray of bone, brain, and black blood that coats the crew in viscera. A strange snake-like creature no more than three inches in length dashes from the back of his head and over the side of the ship with incredible speed!',
+    dmNotes: 'A PC with a weapon ready gets ONE attack vs AC 17 (on a hit, it dies and curls up bleeding; no one knows what it is). ONE PC IS INFECTED from the blood spray! Captain Drustran tosses the body overboard, steers clear of wreckage, and arms the crew. Thomas bandages his face and calms down eerily quickly.',
+    relatedRooms: ['M2'],
+  },
+  {
+    id: 'beat_4_missing_gunnar',
+    phase: 'event',
+    title: 'Day 2 Lunch — The Missing Crew Member & Secret Notes',
+    trigger: 'Lunchtime in the Mess Hall (L2)',
+    boxedText: 'A few hours go by and life on the ship returns to normal. Tensions remain high for a while, but after a scan it was determined that none of those creatures could make it onto the ship except on the deck and the crew has eyes up there constantly. Everything seems fine until it is time for lunch. The crew gathers and Farsi begins to hand out plates to everyone as they pass by. The captain opens a bottle of rum and offers everyone a cup to "calm the nerves" after the events of this morning.',
+    dmNotes: 'Thomas asks Farsi for extra fish (only eats meat!) and his cheek bandage leaks blood and yellow pus ("Goodness, it is completely numb...") before he flees to the Medical Bay. William asks "Hey, where\'s Gunnar at?" (DC 13 Int check: last seen on deck 1 hour ago). Captain Drustran asks everyone to split up and search.\n\nNOW DEAL SECRET NOTES #1–#6 PRIVATELY TO PLAYERS! Read the Secrets Instructions aloud. Play out searches top-to-bottom (Main Deck -> Lower Deck -> Hold) so players can whisper and potentially spread infection. Gunnar is found beaten and bitten in the Hold (H3).',
+    relatedRooms: ['L2', 'L3', 'H3'],
+  },
+  {
+    id: 'beat_5_thomas_exposed',
+    phase: 'event',
+    title: 'Day 2 Afternoon — Infection Detection & Parasitic Combat',
+    trigger: 'Crew meeting in the Mess Hall (L2) after Gunnar is found',
+    boxedText: 'Thomas backs away from the table, falls to his knees, and starts screaming as he holds the wounded side of his face. The flesh begins to bulge and ripple beneath the bandages, then erupts in a spray of black blood and pus. He screams in agony and looks to the crew, desperate for help. His mouth starts to open, growing wider and wider as a small, bloody hand reaches out. His jaw snaps and tears open with a sickening crack and a strange, fiendish creature writhes out and leaps onto the ship. Thomas\'s body twitches a few times before grabbing the knife on his belt and rising back to his feet, his face nothing but a broken, bloodied mess of flesh and teeth.\n\nRoll for initiative.',
+    dmNotes: 'APL 5–6: 4x Lesser Infected Blood Ooze + 1x Infected Sailor (Thomas) + 1x Spined Devil.\nAPL 7–8: 4x Infected Blood Ooze + 1x Infected Sailor + 1x Spined Devil.\nWhen Thomas dies, his head explodes and another parasite tries to escape. Afterward, Daniella holds a knife to Gunnar\'s throat while Farsi holds William back; Gunnar is locked in the Holding Cell (L4). Captain sets new Ship Rules (groups of 4+, report at dinner, stay armed, bunk together in 2 shifts).',
+    monsters: ['1x Infected Sailor', '4x Lesser Infected Blood Ooze', '1x Spined Devil'],
+    relatedRooms: ['L2', 'L4'],
+  },
+  {
+    id: 'beat_6_sahuagin',
+    phase: 'event',
+    title: 'Day 2 Night — Sahuagin Assault',
+    trigger: 'Middle of the night on Day 2 (use Scene 2: Sahuagin Assault)',
+    boxedText: 'Out on the deck are a group of sahuagin that seem desperate to get out of the water. Some of them appear to have wounds from battle and two of them are covered in a black oil identical to that they found on the wounded survivor at the original shipwreck. They cry out in their strange language, trying to clean themselves of the oil, but keep weapons at the ready.',
+    dmNotes: 'The sahuagin are terrified and fleeing infected waters below—NO PEACEFUL OPTION: infected Daniella immediately shoots one with a crossbow to start the fight! Sahuagin try to throw crew overboard to sharks. Crew fights their own subset narratively while the party handles:\n• APL 5: 6x Sahuagin, 2x Sahuagin Priestess\n• APL 6: 6x Sahuagin, 2x Sahuagin Priestess, 1x Water Weird\n• APL 7: 4x Sahuagin, 1x Sahuagin Priestess, 1x Sahuagin Baron\n• APL 8: 4x Sahuagin, 2x Sahuagin Priestess, 1x Sahuagin Baron\nChaos gives infected PCs/NPCs a chance to subtly spread infection (give victim a chance to notice/warn). After battle, feral infected sahuagin tear each other and sharks apart in the sea below.',
+    monsters: ['6x Sahuagin', '2x Sahuagin Priestess'],
+    relatedRooms: ['M2'],
+  },
+  {
+    id: 'beat_7_lonely_island',
+    phase: 'event',
+    title: 'Day 3 — Lonely Island & Daniella\'s Interference',
+    trigger: 'Day 3 afternoon (island spotted) -> Day 3 Dinner (Daniella exposed)',
+    boxedText: 'Daniella seems to remain relatively calm as her husband makes the accusation. She nods and even gives a smile. "Is that what you think, Kalinas?" She looks at her husband with intense eyes and the captain takes a defensive posture. "How unfortunate; and what\'s more unfortunate is that there is nothing you can do about it anyway — at least if you want to live. I slid a potent, but slow-acting poison into the last meal. You will all be dead within a week if I am not delivered safely to shore and allowed to go free. Only then will I tell you the cure for this poison."',
+    dmNotes: 'Earlier on Day 3, Kalinas proposed marooning the infected on an uncharted island—solely to see who acted strangely. Daniella eagerly piled blame on others. At dinner, Kalinas exposes her. Her skin splits with black blood and writhing tentacles ("We keep the ship on course, my dear" as she tears into raw meat). She has the Infected Sailor statblock if attacked. If the party has a Paladin/Cleric to cleanse poison, they can kill her immediately; otherwise they must plan carefully or risk dying within a week.',
+    monsters: ['1x Infected Sailor (Daniella)'],
+    relatedRooms: ['Q2', 'L2'],
+  },
+  {
+    id: 'beat_8_last_stand',
+    phase: 'climax',
+    title: 'Day 4 Morning — Drustan\'s Last Stand',
+    trigger: 'Breakfast on Day 4 (use Scene 3: Drustan\'s Last Stand)',
+    boxedText: 'As Captain Drustran walks past the breakfast table, he cracks his wife hard across the back of the head and begins tying her up. "I am going to scuttle this ship," he declares, eyes wild with grief and resolve. "I won\'t let whatever demon is inside my crew reach Tergaron. Stay below deck—if anyone climbs to the helm, I\'ll shoot without hesitation."',
+    dmNotes: 'ULTERIOR MOTIVE: Kalinas is bluffing to force the remaining infected to reveal themselves—though he WILL sink the ship if needed to protect the mainland. Once it seems he will follow through, tell all infected PCs their minds are lost to survival instincts and ROLL FOR INITIATIVE! Party faces all remaining infected (by default Daniella, Gunnar, any infected PCs/NPCs; add Infected Blood Oozes if too easy).',
+    monsters: ['1x Infected Sailor (Daniella)', '1x Infected Sailor (Gunnar)', '4x Lesser Infected Blood Ooze'],
+    relatedRooms: ['L2', 'Q1', 'M2'],
+  },
+  {
+    id: 'beat_9_conclusion',
+    phase: 'conclusion',
+    title: 'Arrival at Tergaron — The Cure, Rewards & Epilogue',
+    trigger: 'Ship reaches Tergaron after the final battle',
+    boxedText: 'When you make it back to shore, there is talk of a commotion in town the previous day. A man washed ashore on the beach covered in black oil; he is at the local church and the clerics are sure he is going to make a full recovery. The townsfolk telling you this rumor has a large bandage on his arm—and as he finishes the story, he pulls out a massive piece of jerky and takes a bite, salivating heavily as he does so.',
+    dmNotes: 'THE CURE: Daniella wasn\'t bluffing. Without clerical poison cleansing, the party arrives dehydrated and barely able to walk; requires a priest (for a fee) or a Vileblood Antidote from any alchemy shop. If they caved to Daniella, she dives overboard before docking and ravages coastal towns.\n\nREWARDS & XP:\n• APL 5: 1,000 gp | 4,000 XP/player\n• APL 6: 1,200 gp + +1 weapon | 5,000 XP/player\n• APL 7: 2,000 gp + +1 weapon | 6,000 XP/player\n• APL 8: 2,500 gp + +1 armor | 7,500 XP/player',
+    relatedRooms: [],
+  },
+];
+
+const GENERAL_FEATURES = [
+  {
+    category: 'other',
+    title: 'Neural Parasite Infection Mechanics',
+    details: 'An infected creature maintains all of its host\'s memories and behaviors to avoid discovery, shifting its core motivation to survival and spreading the parasite. If discovered or cornered, survival instincts take over completely.',
+    mechanics: 'Traits: (1) Blackened blood, (2) Eats ONLY meat, (3) Deep fear of fire, (4) Spreads via bite or blood-on-blood contact (~1 minute to set in). "Sharing your secret" alone with a player infects them. No cure short of Wish (or a campaign-arc suppressant elixir).',
+  },
+  {
+    category: 'doors',
+    title: 'Locked Hold & Lower Deck Security',
+    details: 'The door to The Hold is always locked and only crew members carry keys. The crew also locks the door between the Main Deck and Lower Deck at night after a cargo theft years ago.',
+    mechanics: 'Explains Secret Note #4 red herring. Holding Cell (L4) is reinforced oak with an exterior lock.',
+  },
+  {
+    category: 'alarm',
+    title: 'Captain Drustan\'s Emergency Ship Guidelines',
+    details: 'Enacted after Thomas\'s transformation on Day 2 to prevent anyone from being singled out.',
+    mechanics: '1. Never travel in a group smaller than 4. 2. Report all suspicious behavior at dinner. 3. Stay armed at all times. 4. Entire crew bunks together; sleep in two shifts.',
+  },
+  {
+    category: 'environment',
+    title: 'Daniella\'s Slow-Acting Poison',
+    details: 'Slipped into the Day 3 dinner (and alcohol cabinet bottles). Victims suffer severe vomiting, diarrhea, and dehydration, dying within 1 week if untreated.',
+    mechanics: 'Cured by Lesser Restoration / Lay on Hands / Protection from Poison, a temple priest in Tergaron, or a Vileblood Antidote from an alchemy shop.',
+  },
+];
+
+const NPCS = [
+  {
+    id: 'npc_kalinas',
+    name: 'Kalinas Drustran',
+    role: 'Captain (Aasimar)',
+    statblock: 'Noble / Veteran',
+    personality: 'Handsome, charming, confident, and a capable leader who frequently consults his wife Daniella. Grows increasingly desperate and unhinged as the ship falls to paranoia.',
+    secretOrMotivation: 'INNOCENT. Remained at the helm on deck the entire time (avoiding shallow reefs—Secret Notes #2 & #4). Stages the Day 3 marooning test and Day 4 scuttle bluff to expose the infected.',
+    locationOrSchedule: 'Quarterdeck Aft Helm (Q1) during sailing; Mess Hall (L2) for meals.',
+    voicePreset: 'male_npc',
+  },
+  {
+    id: 'npc_daniella',
+    name: 'Daniella Drustran',
+    role: 'Quartermaster & Co-Captain (Human)',
+    statblock: 'Infected Sailor',
+    personality: 'Incredibly intelligent, well-spoken, meticulously detail-oriented. Effectively co-captain.',
+    secretOrMotivation: 'INFECTED (from diving into the black oil on Day 2 morning). Poisons the alcohol cabinet (Secret Note #5; DC 16 Insight catches her lie) and Day 3 dinner. Shoots a sahuagin to prevent peace on Night 2. Piles blame on suspects on Day 3.',
+    locationOrSchedule: 'Main Deck (M2) & Mess Hall (L2); Captain\'s Quarters (L5) at night.',
+    voicePreset: 'female_npc',
+  },
+  {
+    id: 'npc_alana',
+    name: 'Alana Mithraisel',
+    role: 'Navigator (Elf)',
+    statblock: 'Scout',
+    personality: 'Young, a bit naive, easily excitable, and quick to jump to assumptions.',
+    secretOrMotivation: 'INNOCENT. Red herring in Secret Note #6: she was nervously rehearsing a speech to tell Kalinas she wants to accept a job offer on another ship closer to home. Will confess in private if asked.',
+    locationOrSchedule: 'Quarterdeck Fore Observation Deck (Q2) with sea charts.',
+    voicePreset: 'female_elf',
+  },
+  {
+    id: 'npc_farsi',
+    name: 'Farsi Stonecutter',
+    role: 'Chef (Dwarf)',
+    statblock: 'Commoner / Guard',
+    personality: 'Ancient even by dwarven standards, speaks mostly in gruff grunts, apathetic—yet cooks delicious meals.',
+    secretOrMotivation: 'INNOCENT. Alibi confirmed by Secret Note #3: actively cooking in the galley for hours. Restrains William when Gunnar is taken to the Holding Cell.',
+    locationOrSchedule: 'Lower Deck Mess Hall & Galley (L2).',
+    voicePreset: 'ogre',
+  },
+  {
+    id: 'npc_thomas',
+    name: 'Thomas Regania',
+    role: 'Surgeon (Human)',
+    statblock: 'Infected Sailor',
+    personality: 'Kind, empathetic, curious healer with wonderful bedside manner—until bitten on Day 2.',
+    secretOrMotivation: 'INFECTED (bitten on the cheek by the survivor). Lures Gunnar into the Hold and infects him. Disgusted by potatoes (#2), blackened blood (#3), glares at lantern in fear of fire (#5; DC 14 Insight catches headache lie). Transforms and fights to the death in Mess Hall.',
+    locationOrSchedule: 'Medical Bay (L3) & Mess Hall (L2).',
+    voicePreset: 'wizard',
+  },
+  {
+    id: 'npc_william',
+    name: 'William Torrund',
+    role: 'Deckhand (Human, 16-yr-old Twin)',
+    statblock: 'Commoner',
+    personality: 'Immature, energetic, foul-mouthed, crass, fiercely loyal to his twin brother Gunnar.',
+    secretOrMotivation: 'INNOCENT. Red herring in Secret Note #6: kicks Gunnar out of their cabin a few times a week to write privately in his journal (was writing about the deck horror). Furious when Gunnar is locked up.',
+    locationOrSchedule: 'Main Deck (M2) & Crew Quarters (L1).',
+    voicePreset: 'villains_henchman',
+  },
+  {
+    id: 'npc_gunnar',
+    name: 'Gunnar Torrund',
+    role: 'Deckhand (Human, 16-yr-old Twin)',
+    statblock: 'Infected Sailor',
+    personality: 'Identical twin to William—loud, energetic, crass—until ambushed by Thomas.',
+    secretOrMotivation: 'INFECTED (ambushed and bitten by Thomas in the Hold on Day 2). Found unconscious behind barrels in H3 with a humanoid bite mark and no memory. Locked in Holding Cell (L4) after Thomas transforms.',
+    locationOrSchedule: 'Main Deck (M2) Day 1 -> Hold (H3) Day 2 -> Holding Cell (L4).',
+    voicePreset: 'villains_henchman',
+  },
+];
+
+const ROAMING_ENCOUNTERS = [
+  {
+    id: 'enc_parasitic_combat',
+    name: 'Day 2: Parasitic Combat (Mess Hall)',
+    routeOrTrigger: 'Triggered when Thomas\'s cover crumbles during the Lower Deck crew meeting',
+    description: 'Thomas\'s jaw splits open as a Spined Devil crawls out and his blackened blood pools into oozes. Thomas fights to the death; upon death his head explodes and another parasite dashes for the sea.',
+    monsters: ['1x Infected Sailor', '4x Lesser Infected Blood Ooze (APL 5-6) / 4x Infected Blood Ooze (APL 7-8)', '1x Spined Devil'],
+    relatedRooms: ['L2'],
+  },
+  {
+    id: 'enc_sahuagin_assault',
+    name: 'Day 2 Night: Sahuagin Assault (Main Deck)',
+    routeOrTrigger: 'Middle of Night 2 — loud smashing against the hull awakens everyone',
+    description: 'Desperate, oil-splashed sahuagin climb onto the Main Deck fleeing infected waters. Daniella shoots one to prevent parley. Sahuagin attempt to throw crew overboard to sharks. Crew handles a separate group narratively.',
+    monsters: ['APL 5: 6x Sahuagin, 2x Sahuagin Priestess', 'APL 6: +1x Water Weird', 'APL 7: 4x Sahuagin, 1x Priestess, 1x Baron', 'APL 8: 4x Sahuagin, 2x Priestess, 1x Baron'],
+    relatedRooms: ['M2'],
+  },
+  {
+    id: 'enc_last_stand',
+    name: 'Day 4: Drustan\'s Last Stand (Final Battle)',
+    routeOrTrigger: 'When Kalinas threatens to scuttle the ship and infected minds snap into survival mode',
+    description: 'Remaining infected crew (Daniella, Gunnar, plus any converted NPCs/PCs) attack to stop the ship from sinking. Add Infected Blood Oozes if the fight is too easy.',
+    monsters: ['1x Infected Sailor (Daniella)', '1x Infected Sailor (Gunnar)', 'Converted PCs/NPCs', 'Optional: 2-4x Lesser Infected Blood Ooze'],
+    relatedRooms: ['L2', 'M2', 'Q1'],
+  },
+];
+
+// ---------------------------------------------------------------------------
+// 7. THREE TACTICAL SCENES
+// ---------------------------------------------------------------------------
+const SCENE_1_ID = 'scene-osmorton-voyage';
+const SCENE_2_ID = 'scene-osmorton-sahuagin';
+const SCENE_3_ID = 'scene-osmorton-last-stand';
+
+const SCENES = [
+  {
+    sceneId: SCENE_1_ID,
+    sceneTitle: 'The Osmorton — Voyage & Investigation',
+    mapUrl: MAP_URL,
+    mapThumbnailUrl: MAP_URL,
+    mapWidth: MAP_W,
+    mapHeight: MAP_H,
+    gridSize: GRID_SIZE,
+    gridOpacity: 0.22,
+    gridVisible: true,
+    isFogVisible: false,
+    visionConfig: {
+      enabled: true,
+      explorationMemory: true,
+      darknessOpacity: 0.85,
+      dimVisionOpacity: 0.45,
+      ambientLight: true,
+      dmPreviewMode: false,
+      showDoorBadges: true,
+      visionMode: 'shared',
+      lightLevel: 'bright',
+    },
+    boardAnimatedEnabled: true,
+    boardAnimatedFeatures: SHIP_ANIMATED_FEATURES,
+    boardWeatherEffect: 'none',
+    dmNotes: 'MASTER SHIP SCENE (Days 1–3): All 4 decks of The Osmorton (Hold, Lower Deck, Main Deck, Quarterdeck) with all 7 crew NPCs at their starting stations, locked doors, animated ocean/lanterns, and 13 clickable room zones.\n\nUse the Handouts panel to privately deal Secret Notes #1–#6 to players on Day 2 before the search for Gunnar!',
+    walls: SHIP_WALLS,
+    roomAnnotations: buildZonesForScene(SCENE_1_ID),
+    tokens: [
+      makeToken({ id: 'tok_v_kalinas', name: 'Capt. Kalinas Drustran', xPct: 59.5, yPct: 68.5, hp: 58, maxHp: 58, ac: 15, avatarUrl: TOK.kalinas }),
+      makeToken({ id: 'tok_v_daniella', name: 'Daniella Drustran', xPct: 21.0, yPct: 62.5, hp: 44, maxHp: 44, ac: 14, avatarUrl: TOK.daniella }),
+      makeToken({ id: 'tok_v_alana', name: 'Alana Mithraisel', xPct: 89.0, yPct: 68.5, hp: 22, maxHp: 22, ac: 13, avatarUrl: TOK.alana }),
+      makeToken({ id: 'tok_v_farsi', name: 'Farsi Stonecutter', xPct: 69.5, yPct: 24.5, hp: 24, maxHp: 24, ac: 12, avatarUrl: TOK.farsi }),
+      makeToken({ id: 'tok_v_thomas', name: 'Thomas Regania', xPct: 75.5, yPct: 40.5, hp: 44, maxHp: 44, ac: 14, avatarUrl: TOK.thomas }),
+      makeToken({ id: 'tok_v_william', name: 'William Torrund', xPct: 26.0, yPct: 74.5, hp: 16, maxHp: 16, ac: 12, avatarUrl: TOK.william }),
+      makeToken({ id: 'tok_v_gunnar', name: 'Gunnar Torrund', xPct: 40.5, yPct: 31.5, hp: 16, maxHp: 16, ac: 12, avatarUrl: TOK.gunnar }),
+    ],
+    updatedAt: NOW,
+  },
+  {
+    sceneId: SCENE_2_ID,
+    sceneTitle: 'Day 2 Night — Sahuagin Assault (APL 5)',
+    mapUrl: MAP_URL,
+    mapThumbnailUrl: MAP_URL,
+    mapWidth: MAP_W,
+    mapHeight: MAP_H,
+    gridSize: GRID_SIZE,
+    gridOpacity: 0.22,
+    gridVisible: true,
+    isFogVisible: true,
+    visionConfig: {
+      enabled: true,
+      explorationMemory: true,
+      darknessOpacity: 0.85,
+      dimVisionOpacity: 0.45,
+      ambientLight: false,
+      dmPreviewMode: false,
+      showDoorBadges: true,
+      visionMode: 'shared',
+      lightLevel: 'dim',
+    },
+    boardAnimatedEnabled: true,
+    boardAnimatedFeatures: SHIP_ANIMATED_FEATURES,
+    boardWeatherEffect: 'rain',
+    dmNotes: 'NIGHTTIME SAHUAGIN ASSAULT (Pre-placed for APL 5: 6x Sahuagin + 2x Sahuagin Priestess).\n\n• The sahuagin are oil-splashed and desperate to escape infected waters, but Daniella immediately shoots one with a crossbow to prevent peace.\n• Sahuagin try to grapple and throw crew overboard to sharks waiting below.\n• Crew fights a separate subset narratively so combat stays fast.\n• Scaling: APL 6 (+1 Water Weird) | APL 7 (4 Sahuagin, 1 Priestess, 1 Baron) | APL 8 (4 Sahuagin, 2 Priestesses, 1 Baron).',
+    walls: SHIP_WALLS,
+    roomAnnotations: buildZonesForScene(SCENE_2_ID),
+    tokens: [
+      // Crew on deck
+      makeToken({ id: 'tok_s_kalinas', name: 'Capt. Kalinas Drustran', xPct: 59.5, yPct: 68.5, hp: 58, maxHp: 58, ac: 15, avatarUrl: TOK.kalinas }),
+      makeToken({ id: 'tok_s_daniella', name: 'Daniella Drustran', xPct: 14.5, yPct: 68.5, hp: 44, maxHp: 44, ac: 14, avatarUrl: TOK.daniella }),
+      makeToken({ id: 'tok_s_alana', name: 'Alana Mithraisel', xPct: 87.5, yPct: 68.5, hp: 22, maxHp: 22, ac: 13, avatarUrl: TOK.alana }),
+      makeToken({ id: 'tok_s_farsi', name: 'Farsi Stonecutter', xPct: 16.5, yPct: 73.5, hp: 24, maxHp: 24, ac: 12, avatarUrl: TOK.farsi }),
+      makeToken({ id: 'tok_s_william', name: 'William Torrund', xPct: 16.5, yPct: 63.5, hp: 16, maxHp: 16, ac: 12, avatarUrl: TOK.william }),
+      makeToken({ id: 'tok_s_gunnar', name: 'Gunnar (Detained)', xPct: 66.5, yPct: 40.5, hp: 16, maxHp: 16, ac: 12, avatarUrl: TOK.gunnar }),
+      // APL 5 Sahuagin boarding Main Deck rails
+      makeToken({ id: 'tok_s_sah1', name: 'Sahuagin 1', xPct: 18.0, yPct: 56.5, category: 'monster', isMonster: true, hp: 22, maxHp: 22, ac: 12, avatarUrl: TOK.sahuagin }),
+      makeToken({ id: 'tok_s_sah2', name: 'Sahuagin 2', xPct: 24.0, yPct: 56.0, category: 'monster', isMonster: true, hp: 22, maxHp: 22, ac: 12, avatarUrl: TOK.sahuagin }),
+      makeToken({ id: 'tok_s_sah3', name: 'Sahuagin 3', xPct: 29.5, yPct: 57.5, category: 'monster', isMonster: true, hp: 22, maxHp: 22, ac: 12, avatarUrl: TOK.sahuagin }),
+      makeToken({ id: 'tok_s_sah4', name: 'Sahuagin 4', xPct: 18.0, yPct: 80.5, category: 'monster', isMonster: true, hp: 22, maxHp: 22, ac: 12, avatarUrl: TOK.sahuagin }),
+      makeToken({ id: 'tok_s_sah5', name: 'Sahuagin 5', xPct: 24.0, yPct: 81.0, category: 'monster', isMonster: true, hp: 22, maxHp: 22, ac: 12, avatarUrl: TOK.sahuagin }),
+      makeToken({ id: 'tok_s_sah6', name: 'Sahuagin 6', xPct: 29.5, yPct: 79.5, category: 'monster', isMonster: true, hp: 22, maxHp: 22, ac: 12, avatarUrl: TOK.sahuagin }),
+      makeToken({ id: 'tok_s_priest1', name: 'Sahuagin Priestess 1', xPct: 21.0, yPct: 58.5, category: 'monster', isMonster: true, hp: 33, maxHp: 33, ac: 12, avatarUrl: TOK.sahuaginPriestess }),
+      makeToken({ id: 'tok_s_priest2', name: 'Sahuagin Priestess 2', xPct: 21.0, yPct: 78.5, category: 'monster', isMonster: true, hp: 33, maxHp: 33, ac: 12, avatarUrl: TOK.sahuaginPriestess }),
+    ],
+    updatedAt: NOW,
+  },
+  {
+    sceneId: SCENE_3_ID,
+    sceneTitle: 'Day 4 — Drustan\'s Last Stand & Parasitic Combat',
+    mapUrl: MAP_URL,
+    mapThumbnailUrl: MAP_URL,
+    mapWidth: MAP_W,
+    mapHeight: MAP_H,
+    gridSize: GRID_SIZE,
+    gridOpacity: 0.22,
+    gridVisible: true,
+    isFogVisible: false,
+    visionConfig: {
+      enabled: true,
+      explorationMemory: true,
+      darknessOpacity: 0.85,
+      dimVisionOpacity: 0.45,
+      ambientLight: true,
+      dmPreviewMode: false,
+      showDoorBadges: true,
+      visionMode: 'shared',
+      lightLevel: 'dim',
+    },
+    boardAnimatedEnabled: true,
+    boardAnimatedFeatures: SHIP_ANIMATED_FEATURES,
+    boardWeatherEffect: 'fog',
+    dmNotes: 'CLIMAX SCENE (Dual-purpose: Day 4 Last Stand + Day 2 Parasitic Combat staged in Mess Hall).\n\n• Captain Drustran retreats to the Quarterdeck Helm (Q1) threatening to scuttle the ship.\n• Infected crew (Daniella, Gunnar, plus any converted PCs/NPCs) snap into survival instincts and attack.\n• Pre-placed Lesser Infected Blood Oozes (APL 5) + Spined Devil (hidden by default for Day 2 Parasitic Combat or extra climax pressure).',
+    walls: SHIP_WALLS,
+    roomAnnotations: buildZonesForScene(SCENE_3_ID),
+    tokens: [
+      // Surviving innocent crew
+      makeToken({ id: 'tok_c_kalinas', name: 'Capt. Kalinas Drustran', xPct: 59.5, yPct: 68.5, hp: 58, maxHp: 58, ac: 15, avatarUrl: TOK.kalinas }),
+      makeToken({ id: 'tok_c_alana', name: 'Alana Mithraisel', xPct: 79.0, yPct: 24.5, hp: 22, maxHp: 22, ac: 13, avatarUrl: TOK.alana }),
+      makeToken({ id: 'tok_c_farsi', name: 'Farsi Stonecutter', xPct: 66.0, yPct: 24.0, hp: 24, maxHp: 24, ac: 12, avatarUrl: TOK.farsi }),
+      makeToken({ id: 'tok_c_william', name: 'William Torrund', xPct: 66.0, yPct: 30.0, hp: 16, maxHp: 16, ac: 12, avatarUrl: TOK.william }),
+      // Infected threats
+      makeToken({ id: 'tok_c_daniella_inf', name: 'Daniella (Infected Sailor)', xPct: 70.5, yPct: 27.5, category: 'monster', isMonster: true, hp: 44, maxHp: 44, ac: 14, avatarUrl: TOK.infectedSailor, monsterId: 'osmorton-infected-sailor' }),
+      makeToken({ id: 'tok_c_gunnar_inf', name: 'Gunnar (Infected Sailor)', xPct: 66.5, yPct: 40.5, category: 'monster', isMonster: true, hp: 44, maxHp: 44, ac: 14, avatarUrl: TOK.infectedSailor, monsterId: 'osmorton-infected-sailor' }),
+      makeToken({ id: 'tok_c_ooze1', name: 'Lesser Infected Blood Ooze 1', xPct: 73.5, yPct: 24.5, category: 'monster', isMonster: true, hp: 22, maxHp: 22, ac: 11, avatarUrl: TOK.lesserOoze, monsterId: 'osmorton-lesser-infected-blood-ooze' }),
+      makeToken({ id: 'tok_c_ooze2', name: 'Lesser Infected Blood Ooze 2', xPct: 74.5, yPct: 29.5, category: 'monster', isMonster: true, hp: 22, maxHp: 22, ac: 11, avatarUrl: TOK.lesserOoze, monsterId: 'osmorton-lesser-infected-blood-ooze' }),
+      makeToken({ id: 'tok_c_ooze3', name: 'Lesser Infected Blood Ooze 3', xPct: 68.5, yPct: 29.5, category: 'monster', isMonster: true, hp: 22, maxHp: 22, ac: 11, avatarUrl: TOK.lesserOoze, monsterId: 'osmorton-lesser-infected-blood-ooze' }),
+      makeToken({ id: 'tok_c_ooze4', name: 'Lesser Infected Blood Ooze 4', xPct: 72.0, yPct: 32.0, category: 'monster', isMonster: true, hp: 22, maxHp: 22, ac: 11, avatarUrl: TOK.lesserOoze, monsterId: 'osmorton-lesser-infected-blood-ooze' }),
+      makeToken({ id: 'tok_c_spined_devil', name: 'Spined Devil (Parasite Fiend)', xPct: 75.0, yPct: 26.0, category: 'monster', isMonster: true, hp: 22, maxHp: 22, ac: 13, avatarUrl: TOK.spinedDevil, hidden: true }),
+    ],
+    updatedAt: NOW,
+  },
+];
+
+const ROOM_DETAILS = buildZonesForScene(SCENE_1_ID)
+  .filter((z) => z.type === 'room')
+  .map((z) => ({
+    roomNumber: z.roomNumber,
+    roomName: z.roomName,
+    boxedText: z.boxedText,
+    dmNotes: z.dmNotes,
+    monsters: z.monsters || [],
+    treasure: z.treasure || [],
+    sceneTitle: 'The Osmorton — Voyage & Investigation',
+  }));
+
+const CAMPAIGN_DOC = {
+  id: CAMPAIGN_ID,
+  campaignId: CAMPAIGN_ID,
+  campaignTitle: 'Aboard the Osmorton',
+  description: 'A Thing-inspired D&D 5e horror one-shot for Levels 5–8 (Nerzugal Role-Playing). A five-day sea voyage aboard the trade ship The Osmorton turns deadly when a rescued shipwreck survivor brings a shapeshifting neural parasite aboard. Trust no one.',
+  createdAt: NOW,
+  updatedAt: NOW,
+  chapters: [
+    {
+      chapterId: CHAPTER_ID,
+      chapterTitle: 'Chapter 1: Aboard the Osmorton (Levels 5–8)',
+      orderIndex: 0,
+      pdfFilename: 'Aboard the Osmorton.pdf',
+      handouts: HANDOUTS,
+      pdfDigest: {
+        adventureTitle: 'Aboard the Osmorton',
+        chapterTitle: 'A Horror One-Shot for Levels 5–8',
+        pdfFilename: 'Aboard the Osmorton.pdf',
+        digestSummary: 'Inspired by The Thing. During a 5-day voyage to Tergaron aboard the trade ship The Osmorton, the crew rescues an oil-soaked shipwreck survivor infected with a neural parasite. Thomas, Daniella, Gunnar, and one secret PC become infected. Features social deduction handouts, a Day 2 Parasitic Combat, a Night 2 Sahuagin Assault, a Day 3 poison reveal, and Captain Drustan\'s Day 4 Last Stand.',
+        digestedAt: NOW,
+        scenes: [
+          {
+            sceneId: SCENE_1_ID,
+            sceneTitle: 'The Osmorton — Voyage & Investigation',
+            summary: 'Master 4-deck ship map with all 7 crew NPCs, 13 room zones, locked doors, animated lanterns/ocean, and Secret Notes #1–#6.',
+            keyNpcs: ['Kalinas Drustran', 'Daniella Drustran', 'Alana Mithraisel', 'Farsi Stonecutter', 'Thomas Regania', 'William Torrund', 'Gunnar Torrund'],
+            roomNumbers: ['H1', 'H2', 'H3', 'L1', 'L2', 'L3', 'L4', 'L5', 'M1', 'M2', 'M3', 'Q1', 'Q2'],
+          },
+          {
+            sceneId: SCENE_2_ID,
+            sceneTitle: 'Day 2 Night — Sahuagin Assault (APL 5)',
+            summary: 'Rain-swept nighttime ambush on the Main Deck as oil-covered sahuagin flee infected waters; Daniella shoots to prevent peace.',
+            keyNpcs: ['Daniella Drustran', 'Kalinas Drustran'],
+            roomNumbers: ['M2', 'Q1'],
+          },
+          {
+            sceneId: SCENE_3_ID,
+            sceneTitle: 'Day 4 — Drustan\'s Last Stand & Parasitic Combat',
+            summary: 'Fog-shrouded climax where Captain Drustran threatens to scuttle the ship from the helm, triggering the final battle against all infected.',
+            keyNpcs: ['Kalinas Drustran', 'Daniella Drustran', 'Gunnar Torrund'],
+            roomNumbers: ['L2', 'Q1', 'M2'],
+          },
+        ],
+        rooms: ROOM_DETAILS,
+        storyBeats: STORY_BEATS,
+        generalFeatures: GENERAL_FEATURES,
+        roamingEncounters: ROAMING_ENCOUNTERS,
+        npcs: NPCS,
+        handouts: HANDOUTS,
+      },
+      scenes: SCENES,
+    },
+  ],
+};
+
+async function run() {
+  const cfgPath = path.resolve(__dirname, '../firebase-applet-config.json');
+  const firebaseConfig = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
+  const app = initializeApp(firebaseConfig);
+  const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+  const auth = getAuth(app);
+  try {
+    await signInAnonymously(auth);
+  } catch (e) {
+    console.warn('Anon auth warning (continuing):', e?.message || e);
+  }
+
+  // 1. Upsert 3 Custom Monsters into Firestore `monsters` collection
+  for (const monster of CUSTOM_MONSTERS) {
+    await setDoc(doc(db, 'monsters', monster.monsterId), monster, { merge: true });
+    console.log(`✅ Monster saved: ${monster.name} (${monster.monsterId})`);
+  }
+
+  // 2. Upsert Campaign document into Firestore `campaigns` collection
+  await setDoc(doc(db, 'campaigns', CAMPAIGN_ID), CAMPAIGN_DOC);
+  console.log(`✅ Campaign saved: ${CAMPAIGN_DOC.campaignTitle} (${CAMPAIGN_ID})`);
+  console.log(`   Scenes (${SCENES.length}):`, SCENES.map((s) => `${s.sceneTitle} [${s.roomAnnotations.length} zones/badges, ${s.walls.length} walls/doors, ${s.tokens.length} tokens]`));
+  console.log(`   Handouts (${HANDOUTS.length}):`, HANDOUTS.map((h) => h.title));
+  console.log(`   Story Beats (${STORY_BEATS.length}) | NPCs (${NPCS.length}) | General Features (${GENERAL_FEATURES.length})`);
+  process.exit(0);
+}
+
+run().catch((err) => {
+  console.error('❌ Osmorton ingestion failed:', err);
+  process.exit(1);
+});
