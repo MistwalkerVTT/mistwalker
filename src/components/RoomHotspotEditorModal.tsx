@@ -55,6 +55,7 @@ export const RoomHotspotEditorModal: React.FC<RoomHotspotEditorModalProps> = ({
   const [boxedText, setBoxedText] = useState('');
   const [dmNotes, setDmNotes] = useState('');
   const [color, setColor] = useState('#f59e0b');
+  const [lightLevel, setLightLevel] = useState<'inherit' | 'bright' | 'dim' | 'darkness'>('inherit');
   const [pdfSection, setPdfSection] = useState('');
   const [pdfPage, setPdfPage] = useState('');
   const [isPullingPdf, setIsPullingPdf] = useState(false);
@@ -72,6 +73,7 @@ export const RoomHotspotEditorModal: React.FC<RoomHotspotEditorModalProps> = ({
       setBoxedText(currentAnno.boxedText || '');
       setDmNotes(currentAnno.dmNotes || '');
       setColor(currentAnno.color || '#f59e0b');
+      setLightLevel(currentAnno.lightLevel || 'inherit');
       setPdfSection(currentAnno.pdfSection || '');
       setPdfPage(currentAnno.pdfPage ? String(currentAnno.pdfPage) : '');
     } else {
@@ -80,6 +82,7 @@ export const RoomHotspotEditorModal: React.FC<RoomHotspotEditorModalProps> = ({
       setBoxedText('');
       setDmNotes('');
       setColor('#f59e0b');
+      setLightLevel('inherit');
       setPdfSection('');
       setPdfPage('');
     }
@@ -206,6 +209,7 @@ Please respond in the following EXACT JSON format (and nothing else, no markdown
       pdfSection: pdfSection.trim() || undefined,
       pdfPage: pdfPage ? parseInt(pdfPage, 10) : undefined,
       color: color || '#f59e0b',
+      lightLevel: lightLevel === 'inherit' ? undefined : lightLevel,
       monsters: (currentAnno.monsters && currentAnno.monsters.length > 0)
         ? currentAnno.monsters
         : (digestMatchFound?.monsters || currentAnno.monsters),
@@ -432,6 +436,45 @@ Please respond in the following EXACT JSON format (and nothing else, no markdown
                 className="w-7 h-7 rounded-lg bg-transparent border-0 cursor-pointer"
                 title="Custom color"
               />
+            </div>
+          </div>
+
+          {/* Room Local Lighting (Auto-applied to player tokens inside this room zone) */}
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between">
+              <label className="text-xs font-mono font-bold text-amber-300 flex items-center gap-1.5">
+                <span>☀️</span>
+                <span>Room Local Lighting</span>
+              </label>
+              <span className="text-[10px] text-zinc-500 font-mono">Auto-applied to players inside</span>
+            </div>
+            <div className="grid grid-cols-4 gap-1.5 bg-zinc-900/90 p-1 rounded-xl border border-zinc-800">
+              {([
+                { id: 'inherit', label: 'Map Default', desc: 'Use global map Scene Light Setting' },
+                { id: 'bright', label: '☀️ Bright', desc: 'Well-lit room / outdoors (150 ft clear LOS)' },
+                { id: 'dim', label: '🌆 Dim', desc: 'Torchlit / twilight (45 ft / Darkvision)' },
+                { id: 'darkness', label: '🌑 Dark', desc: 'Pitch black room (15 ft / Darkvision / Torch)' }
+              ] as const).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setLightLevel(opt.id)}
+                  className={`py-1.5 px-2 rounded-lg text-[10px] font-mono font-bold transition-all cursor-pointer border ${
+                    lightLevel === opt.id
+                      ? opt.id === 'bright'
+                        ? 'bg-amber-500/25 border-amber-400/60 text-amber-200'
+                        : opt.id === 'dim'
+                          ? 'bg-orange-500/25 border-orange-400/60 text-orange-200'
+                          : opt.id === 'darkness'
+                            ? 'bg-indigo-500/25 border-indigo-400/60 text-indigo-200'
+                            : 'bg-zinc-700 border-zinc-500 text-white'
+                      : 'border-transparent text-zinc-400 hover:text-zinc-200'
+                  }`}
+                  title={opt.desc}
+                >
+                  {opt.label}
+                </button>
+              ))}
             </div>
           </div>
 

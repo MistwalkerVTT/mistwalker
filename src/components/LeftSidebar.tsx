@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { Character } from '../types/character';
 import { DEFAULT_CHARACTERS, getCharacterTokenUrl } from '../data/defaultCharacters';
+import { PartyVisionManagerPanel } from './PartyVisionManagerPanel';
 import { resolveCharacterCampaign, groupCharactersByCampaign, KNOWN_DDB_CHARACTER_TO_CAMPAIGN } from '../data/ddbCampaignRegistry';
 import {
   Map as MapIcon,
@@ -263,7 +264,10 @@ interface LeftSidebarProps {
   onClearWalls?: () => void;
   onDeleteWall?: (id: string) => void;
   onSplitWall?: (id: string, splitPoint?: { x: number; y: number }) => void;
-  onUpdateTokenVision?: (tokenId: string, updates: { visionRadius?: number; visionAngle?: number }) => void;
+  onUpdateTokenVision?: (tokenId: string, updates: Record<string, any>) => void;
+  onPreviewTokenVision?: (tokenId: string) => void;
+  onResetAllVisionOverrides?: () => void;
+  mapDimensions?: { width: number; height: number };
   campaignMode?: CampaignMode;
   setCampaignMode?: (mode: CampaignMode) => void;
   roomAnnotations?: RoomAnnotation[];
@@ -453,6 +457,9 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = React.memo(({
   onDeleteWall,
   onSplitWall,
   onUpdateTokenVision,
+  onPreviewTokenVision,
+  onResetAllVisionOverrides,
+  mapDimensions,
   campaignMode = 'run',
   setCampaignMode,
   roomAnnotations = [],
@@ -2398,6 +2405,21 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = React.memo(({
                   </div>
 
                   {/* Selected Token Vision Quick Settings */}
+                  {onUpdateTokenVision && (
+                    <PartyVisionManagerPanel
+                      tokens={tokens}
+                      characters={compendiumCharacters}
+                      roomAnnotations={roomAnnotations}
+                      mapDimensions={mapDimensions}
+                      gridSize={gridSize}
+                      visionConfig={visionConfig}
+                      selectedTokenIds={selectedTokenIds}
+                      onUpdateTokenVision={onUpdateTokenVision}
+                      onPreviewToken={onPreviewTokenVision}
+                      onResetAllOverrides={onResetAllVisionOverrides}
+                    />
+                  )}
+
                   {(() => {
                     const selToken = tokens.find((t) => selectedTokenIds.includes(t.id));
                     if (
@@ -2774,6 +2796,22 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = React.memo(({
                         </div>
                       )}
                     </div>
+
+                    {/* Per-Player Vision & Local Lighting Manager */}
+                    {visionConfig?.enabled && onUpdateTokenVision && (
+                      <PartyVisionManagerPanel
+                        tokens={tokens}
+                        characters={compendiumCharacters}
+                        roomAnnotations={roomAnnotations}
+                        mapDimensions={mapDimensions}
+                        gridSize={gridSize}
+                        visionConfig={visionConfig}
+                        selectedTokenIds={selectedTokenIds}
+                        onUpdateTokenVision={onUpdateTokenVision}
+                        onPreviewToken={onPreviewTokenVision}
+                        onResetAllOverrides={onResetAllVisionOverrides}
+                      />
+                    )}
                   </div>
                 </div>
               )}

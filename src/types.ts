@@ -171,6 +171,9 @@ export interface WallSegment {
 }
 
 export type SceneLightLevel = 'bright' | 'dim' | 'darkness';
+export type CarriedLightType = 'none' | 'candle' | 'torch' | 'lantern' | 'light_spell' | 'daylight_spell';
+export type TokenVisionCondition = 'normal' | 'blinded' | 'magical_darkness';
+export type TokenVisionScopeOverride = 'inherit' | 'shared' | 'individual';
 
 export interface VisionConfig {
   enabled: boolean;
@@ -222,6 +225,7 @@ export interface RoomAnnotation {
   boxedText: string; // Read-aloud description for players
   dmNotes: string; // DM specific instructions (traps, DCs, tactics, secrets)
   color?: string; // Optional custom color accent
+  lightLevel?: 'inherit' | SceneLightLevel; // Optional room-specific ambient light level (auto-applied to tokens inside this zone)
   pdfSection?: string; // Linked campaign notes or PDF section e.g. "Page 14 - Guard Post"
   pdfPage?: number;
   campaignId?: string;

@@ -1,6 +1,6 @@
 import React, { useMemo, useEffect, useRef, useState, useCallback } from 'react';
 import { Layer, Group, Rect, Circle, Line, Text, Shape, Image as KonvaImage } from 'react-konva';
-import { WallSegment, VisionConfig, DoorState, WallType, CampaignMode, isMonsterToken, AnimatedFeature } from '../types';
+import { WallSegment, VisionConfig, DoorState, WallType, CampaignMode, isMonsterToken, AnimatedFeature, RoomAnnotation } from '../types';
 import type { Character } from '../types/character';
 import {
   computeVisibilityPolygon,
@@ -12,13 +12,14 @@ import {
   isLineOfSightBlocked,
   isWallOccluding
 } from '../lib/visionEngine';
-import { resolveCharacterVisionRadiusFt, resolveSceneLightLevel, applyLightLevelToVisionFt, TORCH_LIGHT_RADIUS_FT } from '../lib/characterVision';
+import { resolveEffectiveTokenVision, resolveSceneLightLevel, resolveCarriedLight } from '../lib/characterVision';
 import { unionFlatPolygons } from '../lib/polygonClippingService';
 
 interface DynamicLightingLayerProps {
   walls: WallSegment[];
   tokens: any[];
   characters?: Character[];
+  roomAnnotations?: RoomAnnotation[];
   selectedTokenId?: string | null;
   gridSize: number;
   mapDimensions: { width: number; height: number };
@@ -52,6 +53,7 @@ export const DynamicLightingLayer: React.FC<DynamicLightingLayerProps> = React.m
   walls,
   tokens,
   characters,
+  roomAnnotations,
   selectedTokenId = null,
   gridSize,
   mapDimensions,
@@ -194,8 +196,7 @@ export const DynamicLightingLayer: React.FC<DynamicLightingLayerProps> = React.m
     if (precomputedVisionSources) return precomputedVisionSources;
     if (!visionConfig.enabled) return prevVisionSourcesRef.current.list.length === 0 ? prevVisionSourcesRef.current.list : [];
 
-    const isIndividualMode = visionConfig.visionMode === 'individual';
-    const sceneLightLevel = resolveSceneLightLevel(visionConfig);
+    const isGlobalIndividual = visionConfig.visionMode === 'individual';
 
     // Monster tokens strictly do NOT get vision and never pierce or remove fog of war
     const allPlayerVisionTokens = tokens.filter((t) => {
@@ -211,20 +212,29 @@ export const DynamicLightingLayer: React.FC<DynamicLightingLayerProps> = React.m
       return !isMonster || isAlly || t.isPlayer === true || t.category === 'character';
     });
 
-    // In DM Preview + Individual Vision mode, preview the currently selected player token's exact individual sight
+    // In DM Preview mode, if a specific player token is selected (and either global Individual mode is on,
+    // or that token has a solo visionScopeOverride, or DM explicitly triggered preview on it), preview that single token's sight
     const dmSelectedPreviewToken =
-      !isPlayerView && visionConfig.dmPreviewMode && isIndividualMode && selectedTokenId
-        ? allPlayerVisionTokens.find((t) => t.id === selectedTokenId)
+      !isPlayerView && visionConfig.dmPreviewMode && selectedTokenId
+        ? allPlayerVisionTokens.find((t) => t.id === selectedTokenId && (isGlobalIndividual || (t as any).visionScopeOverride === 'individual'))
         : null;
 
     const activeVisionTokens = dmSelectedPreviewToken ? [dmSelectedPreviewToken] : allPlayerVisionTokens;
 
     const sources: VisionSource[] = [];
     for (const t of activeVisionTokens) {
-      const baseVisionFeet = isIndividualMode
-        ? resolveCharacterVisionRadiusFt(t, characters)
-        : (typeof t.visionRadius === 'number' ? t.visionRadius : 60);
-      const visionFeet = applyLightLevelToVisionFt(baseVisionFeet, sceneLightLevel);
+      const useSheet = isGlobalIndividual || (t as any).visionScopeOverride === 'individual';
+      const eff = resolveEffectiveTokenVision({
+        token: t,
+        characters,
+        visionConfig,
+        roomAnnotations,
+        mapDimensions,
+        gridSize,
+        useCharacterSheet: useSheet
+      });
+
+      const visionFeet = eff.sightRadiusFt;
       if (visionFeet <= 0) continue;
       const radiusPx = (visionFeet / 5) * gridSize;
       const angle = t.visionAngle !== undefined ? t.visionAngle : 360;
@@ -238,11 +248,12 @@ export const DynamicLightingLayer: React.FC<DynamicLightingLayerProps> = React.m
         radiusPx,
         angleDegrees: angle,
         directionDegrees: direction,
-        color: t.visionColor || '#ffd166'
+        color: t.visionColor || '#ffd166',
+        lightLevel: eff.lightLevel
       });
 
-      // Glow Light: token radiates 20ft bright + 20ft dim light
-      if ((t as any).glowLight) {
+      // Glow Light: token radiates 20ft bright + 20ft dim light (suppressed if blinded / magical darkness)
+      if ((t as any).glowLight && eff.visionCondition === 'normal') {
         sources.push({
           id: `glow-${t.id}`,
           x: t.x + tokenCenterOffset,
@@ -250,55 +261,71 @@ export const DynamicLightingLayer: React.FC<DynamicLightingLayerProps> = React.m
           radiusPx: (40 / 5) * gridSize,
           angleDegrees: 360,
           directionDegrees: 0,
-          color: '#fde68a'
+          color: '#fde68a',
+          lightLevel: 'bright'
         });
       }
 
-      // Carried Torch: 20ft bright + 20ft dim warm flame light (40ft total)
-      if ((t as any).torchLit) {
+      // Carried Light (Candle 10ft / Torch 40ft / Light 40ft / Lantern 60ft / Daylight 120ft)
+      if (eff.carriedLightActive && eff.carriedLight.radiusFt > 0) {
         sources.push({
           id: `torch-token-${t.id}`,
           x: t.x + tokenCenterOffset,
           y: t.y + tokenCenterOffset,
-          radiusPx: (TORCH_LIGHT_RADIUS_FT / 5) * gridSize,
+          radiusPx: (eff.carriedLight.radiusFt / 5) * gridSize,
           angleDegrees: 360,
           directionDegrees: 0,
-          color: '#f59e0b'
+          color: eff.carriedLight.color,
+          lightLevel: 'bright'
         });
       }
     }
 
-    // In DM single-token preview mode, also show teammate torches / glow lights that are in direct LOS of the previewed token
+    // In DM single-token preview mode, also show teammate carried lights / glow lights that are in direct LOS of the previewed token
     if (dmSelectedPreviewToken) {
-      const pX = dmSelectedPreviewToken.x + ((dmSelectedPreviewToken.size || 1) * gridSize) / 2;
-      const pY = dmSelectedPreviewToken.y + ((dmSelectedPreviewToken.size || 1) * gridSize) / 2;
-      for (const other of allPlayerVisionTokens) {
-        if (other.id === dmSelectedPreviewToken.id) continue;
-        if (!(other as any).torchLit && !(other as any).glowLight) continue;
-        const oX = other.x + ((other.size || 1) * gridSize) / 2;
-        const oY = other.y + ((other.size || 1) * gridSize) / 2;
-        if (isLineOfSightBlocked({ x: pX, y: pY }, { x: oX, y: oY }, walls)) continue;
-        if ((other as any).glowLight) {
-          sources.push({
-            id: `glow-${other.id}`,
-            x: oX,
-            y: oY,
-            radiusPx: (40 / 5) * gridSize,
-            angleDegrees: 360,
-            directionDegrees: 0,
-            color: '#fde68a'
-          });
-        }
-        if ((other as any).torchLit) {
-          sources.push({
-            id: `torch-token-${other.id}`,
-            x: oX,
-            y: oY,
-            radiusPx: (TORCH_LIGHT_RADIUS_FT / 5) * gridSize,
-            angleDegrees: 360,
-            directionDegrees: 0,
-            color: '#f59e0b'
-          });
+      const previewEff = resolveEffectiveTokenVision({
+        token: dmSelectedPreviewToken,
+        characters,
+        visionConfig,
+        roomAnnotations,
+        mapDimensions,
+        gridSize,
+        useCharacterSheet: true
+      });
+      if (previewEff.visionCondition !== 'blinded') {
+        const pX = dmSelectedPreviewToken.x + ((dmSelectedPreviewToken.size || 1) * gridSize) / 2;
+        const pY = dmSelectedPreviewToken.y + ((dmSelectedPreviewToken.size || 1) * gridSize) / 2;
+        for (const other of allPlayerVisionTokens) {
+          if (other.id === dmSelectedPreviewToken.id) continue;
+          const otherLight = resolveCarriedLight(other);
+          if (otherLight.radiusFt <= 0 && !(other as any).glowLight) continue;
+          const oX = other.x + ((other.size || 1) * gridSize) / 2;
+          const oY = other.y + ((other.size || 1) * gridSize) / 2;
+          if (isLineOfSightBlocked({ x: pX, y: pY }, { x: oX, y: oY }, walls)) continue;
+          if ((other as any).glowLight) {
+            sources.push({
+              id: `glow-${other.id}`,
+              x: oX,
+              y: oY,
+              radiusPx: (40 / 5) * gridSize,
+              angleDegrees: 360,
+              directionDegrees: 0,
+              color: '#fde68a',
+              lightLevel: 'bright'
+            });
+          }
+          if (otherLight.radiusFt > 0) {
+            sources.push({
+              id: `torch-token-${other.id}`,
+              x: oX,
+              y: oY,
+              radiusPx: (otherLight.radiusFt / 5) * gridSize,
+              angleDegrees: 360,
+              directionDegrees: 0,
+              color: otherLight.color,
+              lightLevel: 'bright'
+            });
+          }
         }
       }
     }
@@ -312,12 +339,20 @@ export const DynamicLightingLayer: React.FC<DynamicLightingLayerProps> = React.m
           // In player view or DM single-token preview, torches in unvisited/sealed rooms behind walls must NOT provide vision
           if (isPlayerView || dmSelectedPreviewToken) {
             const hasLosToPlayer = activeVisionTokens.some(t => {
+              const eff = resolveEffectiveTokenVision({
+                token: t,
+                characters,
+                visionConfig,
+                roomAnnotations,
+                mapDimensions,
+                gridSize,
+                useCharacterSheet: isGlobalIndividual || (t as any).visionScopeOverride === 'individual'
+              });
+              if (eff.visionCondition === 'blinded') return false;
               const tX = t.x + ((t.size || 1) * gridSize) / 2;
               const tY = t.y + ((t.size || 1) * gridSize) / 2;
               const dist = Math.hypot(tX - tx, tY - ty);
-              const baseVFt = isIndividualMode ? resolveCharacterVisionRadiusFt(t, characters) : (t.visionRadius || 60);
-              const vFt = applyLightLevelToVisionFt(baseVFt, sceneLightLevel);
-              const maxRange = ((vFt / 5) * gridSize) + 60;
+              const maxRange = ((eff.sightRadiusFt / 5) * gridSize) + 60;
               if (dist > maxRange) return false;
               return !isLineOfSightBlocked({ x: tX, y: tY }, { x: tx, y: ty }, walls);
             });
@@ -334,21 +369,22 @@ export const DynamicLightingLayer: React.FC<DynamicLightingLayerProps> = React.m
             x: tx,
             y: ty,
             radiusPx: tr,
-            color: feat.color || '#f59e0b'
+            color: feat.color || '#f59e0b',
+            lightLevel: 'bright'
           });
         }
       }
     }
 
     const sig = sources
-      .map(s => `${s.id}:${Math.round(s.x * 2)},${Math.round(s.y * 2)}:${Math.round(s.radiusPx)}:${s.angleDegrees || 360}:${s.directionDegrees || 0}:${s.color || ''}`)
+      .map(s => `${s.id}:${Math.round(s.x * 2)},${Math.round(s.y * 2)}:${Math.round(s.radiusPx)}:${s.angleDegrees || 360}:${s.directionDegrees || 0}:${s.color || ''}:${s.lightLevel || ''}`)
       .join('|');
     if (sig === prevVisionSourcesRef.current.sig) {
       return prevVisionSourcesRef.current.list;
     }
     prevVisionSourcesRef.current = { sig, list: sources };
     return sources;
-  }, [precomputedVisionSources, tokens, characters, selectedTokenId, gridSize, visionConfig.enabled, visionConfig.visionMode, visionConfig.dmPreviewMode, visionConfig.lightLevel, visionConfig.ambientLight, isPlayerView, claimedTokenId, animatedFeatures, mapDimensions, walls, reveals, polygonReveals]);
+  }, [precomputedVisionSources, tokens, characters, roomAnnotations, selectedTokenId, gridSize, visionConfig.enabled, visionConfig.visionMode, visionConfig.dmPreviewMode, visionConfig.lightLevel, visionConfig.ambientLight, isPlayerView, claimedTokenId, animatedFeatures, mapDimensions, walls, reveals, polygonReveals]);
 
   // Compute 2D visibility polygons via raycasting
   const activeFovPolygons: VisibilityPolygon[] = useMemo(() => {
@@ -652,7 +688,7 @@ export const DynamicLightingLayer: React.FC<DynamicLightingLayerProps> = React.m
         scratchCtx.clip();
 
         const isLightEmitter = fov.sourceId.startsWith('glow-') || fov.sourceId.startsWith('torch-');
-        const activeLightLevel = resolveSceneLightLevel(visionConfig);
+        const activeLightLevel = fov.lightLevel || resolveSceneLightLevel(visionConfig);
         const fovGrad = scratchCtx.createRadialGradient(cx, cy, 0, cx, cy, maxR);
         if (activeLightLevel === 'bright' || isLightEmitter) {
           fovGrad.addColorStop(0, 'rgba(255, 255, 255, 1)');

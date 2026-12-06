@@ -259,6 +259,17 @@ Focus strictly on module lore.`;
           <span className="px-2 py-1 rounded-md bg-zinc-850 text-zinc-300 text-xs font-mono">
             {hasPolygon ? `Polygon (${vertexCount} pts)` : 'Rect Bounds'}
           </span>
+          {activeZone.lightLevel && activeZone.lightLevel !== 'inherit' && (
+            <span className={`px-2 py-1 rounded-md text-[10px] font-bold font-mono border ${
+              activeZone.lightLevel === 'bright'
+                ? 'bg-amber-500/20 border-amber-500/40 text-amber-200'
+                : activeZone.lightLevel === 'dim'
+                  ? 'bg-orange-500/20 border-orange-500/40 text-orange-200'
+                  : 'bg-indigo-500/20 border-indigo-500/40 text-indigo-200'
+            }`}>
+              {activeZone.lightLevel === 'bright' ? '☀️ Bright' : activeZone.lightLevel === 'dim' ? '🌆 Dim' : '🌑 Dark'}
+            </span>
+          )}
         </div>
         <div className="flex items-center gap-1 text-[10px] text-zinc-500">
           <Database className="w-3 h-3 text-emerald-400" />

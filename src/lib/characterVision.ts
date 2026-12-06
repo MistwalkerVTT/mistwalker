@@ -1,13 +1,187 @@
 import type { Character } from '../types/character';
-import type { SceneLightLevel, VisionConfig } from '../types';
+import type { SceneLightLevel, VisionConfig, CarriedLightType, TokenVisionCondition, RoomAnnotation } from '../types';
+import { isRoomZone } from '../types';
+import { isPointInPolygon } from './visionEngine';
 import { DEFAULT_CHARACTERS, isDdbMatch } from '../data/defaultCharacters';
 
 export const NORMAL_VISION_FT = 15;
+export const BLINDED_VISION_FT = 5;
 export const DIM_LIGHT_VISION_FT = 45;
 export const BRIGHT_LIGHT_VISION_FT = 150;
 export const STANDARD_DARKVISION_FT = 60;
 export const SUPERIOR_DARKVISION_FT = 120;
 export const TORCH_LIGHT_RADIUS_FT = 40; // 20 ft bright + 20 ft dim
+
+export interface CarriedLightPreset {
+  id: CarriedLightType;
+  label: string;
+  shortLabel: string;
+  emoji: string;
+  radiusFt: number;
+  brightFt: number;
+  dimFt: number;
+  color: string;
+  badgeFill: string;
+  badgeStroke: string;
+  isMagical?: boolean;
+}
+
+export const CARRIED_LIGHT_PRESETS: Record<CarriedLightType, CarriedLightPreset> = {
+  none: {
+    id: 'none',
+    label: 'No Light',
+    shortLabel: 'Off',
+    emoji: '',
+    radiusFt: 0,
+    brightFt: 0,
+    dimFt: 0,
+    color: '#ffd166',
+    badgeFill: '#18181b',
+    badgeStroke: '#52525b'
+  },
+  candle: {
+    id: 'candle',
+    label: 'Candle (10 ft)',
+    shortLabel: 'Candle',
+    emoji: '🕯️',
+    radiusFt: 10,
+    brightFt: 5,
+    dimFt: 5,
+    color: '#fcd34d',
+    badgeFill: '#451a03',
+    badgeStroke: '#fbbf24'
+  },
+  torch: {
+    id: 'torch',
+    label: 'Torch (40 ft)',
+    shortLabel: 'Torch',
+    emoji: '🔥',
+    radiusFt: 40,
+    brightFt: 20,
+    dimFt: 20,
+    color: '#f59e0b',
+    badgeFill: '#431407',
+    badgeStroke: '#fb923c'
+  },
+  light_spell: {
+    id: 'light_spell',
+    label: 'Light Spell (40 ft)',
+    shortLabel: 'Light',
+    emoji: '✨',
+    radiusFt: 40,
+    brightFt: 20,
+    dimFt: 20,
+    color: '#93c5fd',
+    badgeFill: '#172554',
+    badgeStroke: '#60a5fa',
+    isMagical: true
+  },
+  lantern: {
+    id: 'lantern',
+    label: 'Lantern (60 ft)',
+    shortLabel: 'Lantern',
+    emoji: '🏮',
+    radiusFt: 60,
+    brightFt: 30,
+    dimFt: 30,
+    color: '#fbbf24',
+    badgeFill: '#422006',
+    badgeStroke: '#f59e0b'
+  },
+  daylight_spell: {
+    id: 'daylight_spell',
+    label: 'Daylight (120 ft)',
+    shortLabel: 'Daylight',
+    emoji: '☀️',
+    radiusFt: 120,
+    brightFt: 60,
+    dimFt: 60,
+    color: '#fef08a',
+    badgeFill: '#422006',
+    badgeStroke: '#fde047',
+    isMagical: true
+  }
+};
+
+/**
+ * Resolves a token's carried light type (backward-compatible with legacy torchLit boolean).
+ */
+export function resolveCarriedLight(token: any): CarriedLightPreset {
+  const raw = token?.carriedLight as CarriedLightType | undefined;
+  if (raw && CARRIED_LIGHT_PRESETS[raw]) {
+    return CARRIED_LIGHT_PRESETS[raw];
+  }
+  if (token?.torchLit) {
+    return CARRIED_LIGHT_PRESETS.torch;
+  }
+  return CARRIED_LIGHT_PRESETS.none;
+}
+
+/**
+ * Checks if a character has magical-darkness-piercing senses (Truesight, Blindsight, or Devil's Sight).
+ */
+export function getMagicalDarknessSightFt(
+  char?: Character | null,
+  hudCharacter?: { senses?: string; traits?: Array<{ name?: string; description?: string }> } | null
+): number {
+  const blob = [
+    hudCharacter?.senses || '',
+    char?.senses || '',
+    ...(char?.features || []),
+    ...(char?.specialFeatures || []).map((f) => `${f.name} ${f.description}`),
+    char?.notes || ''
+  ].join(' | ');
+
+  let maxFt = 0;
+  const regex = /(?:blindsight|truesight|devil['’]?s\s+sight)\s*(?:out\s+to\s+(?:a\s+range\s+of\s+)?)?(\d+)\s*(?:ft|feet)/gi;
+  let match: RegExpExecArray | null;
+  while ((match = regex.exec(blob)) !== null) {
+    const val = parseInt(match[1], 10);
+    if (!Number.isNaN(val) && val > maxFt) maxFt = val;
+  }
+  const lower = blob.toLowerCase();
+  if (maxFt < 120 && (lower.includes("devil's sight") || lower.includes('devil’s sight'))) {
+    maxFt = 120;
+  }
+  return maxFt;
+}
+
+/**
+ * Detects if a token center point (px, py) lies inside a RoomAnnotation zone that specifies a local lightLevel.
+ */
+export function resolveRoomLightForPoint(
+  px: number,
+  py: number,
+  roomAnnotations?: RoomAnnotation[],
+  mapDimensions?: { width: number; height: number }
+): { lightLevel: SceneLightLevel; roomLabel: string } | null {
+  if (!roomAnnotations || roomAnnotations.length === 0 || !mapDimensions || mapDimensions.width <= 0 || mapDimensions.height <= 0) {
+    return null;
+  }
+  const pctX = (px / mapDimensions.width) * 100;
+  const pctY = (py / mapDimensions.height) * 100;
+
+  for (const anno of roomAnnotations) {
+    if (!isRoomZone(anno)) continue;
+    if (!anno.lightLevel || anno.lightLevel === 'inherit') continue;
+
+    if (Array.isArray(anno.polygonPoints) && anno.polygonPoints.length >= 6) {
+      if (isPointInPolygon(pctX, pctY, anno.polygonPoints)) {
+        return { lightLevel: anno.lightLevel, roomLabel: anno.roomName || anno.label || 'Room' };
+      }
+    } else if (anno.bounds && anno.bounds.width > 0 && anno.bounds.height > 0) {
+      if (
+        pctX >= anno.bounds.x &&
+        pctX <= anno.bounds.x + anno.bounds.width &&
+        pctY >= anno.bounds.y &&
+        pctY <= anno.bounds.y + anno.bounds.height
+      ) {
+        return { lightLevel: anno.lightLevel, roomLabel: anno.roomName || anno.label || 'Room' };
+      }
+    }
+  }
+  return null;
+}
 
 /**
  * Resolves the active scene light level from VisionConfig (backward-compatible with legacy ambientLight boolean).
@@ -274,4 +448,156 @@ export function resolveCharacterVisionRadiusFt(
   hudCharacter?: { senses?: string; visionRadius?: number; race?: string; traits?: Array<{ name?: string; description?: string }> } | null
 ): number {
   return resolveCharacterVision(token, customCharacters, hudCharacter).radiusFt;
+}
+
+export interface EffectiveTokenVision {
+  /** Base sight radius (in feet) before carried light emitters */
+  sightRadiusFt: number;
+  /** Effective max illuminated radius including carried light / glow light */
+  displayRadiusFt: number;
+  /** Resolved ambient light level for this specific token */
+  lightLevel: SceneLightLevel;
+  /** Where the light level came from */
+  lightSource: 'token_override' | 'room_zone' | 'map_global';
+  /** Room zone name if light came from a room zone */
+  roomLabel?: string;
+  /** Active vision condition (normal, blinded, magical_darkness) */
+  visionCondition: TokenVisionCondition;
+  /** Active carried light preset */
+  carriedLight: CarriedLightPreset;
+  /** Whether carried light should actually emit vision for this token */
+  carriedLightActive: boolean;
+  /** Human-readable base vision label (e.g. "Normal Vision 15 ft", "Darkvision 60 ft", "Blinded") */
+  baseLabel: string;
+}
+
+/**
+ * Unified 3-layer vision & local lighting resolver for any player/ally token:
+ *   1. Token overrides (Blinded / Magical Darkness, explicit visionRadiusOverride, lightLevelOverride)
+ *   2. Room Zone local lighting (automatic point-in-polygon / bounds detection)
+ *   3. Global Map Scene Light Setting (Bright / Dim / Darkness)
+ *   + Carried Light source (Candle 10ft / Torch 40ft / Light 40ft / Lantern 60ft / Daylight 120ft)
+ */
+export function resolveEffectiveTokenVision(params: {
+  token: any;
+  characters?: Character[];
+  visionConfig?: Partial<VisionConfig> | null;
+  roomAnnotations?: RoomAnnotation[];
+  mapDimensions?: { width: number; height: number };
+  gridSize: number;
+  useCharacterSheet: boolean;
+  hudCharacter?: { senses?: string; visionRadius?: number; race?: string; traits?: Array<{ name?: string; description?: string }> } | null;
+}): EffectiveTokenVision {
+  const { token, characters, visionConfig, roomAnnotations, mapDimensions, gridSize, useCharacterSheet, hudCharacter } = params;
+
+  const hasBlindedCondition =
+    Array.isArray(token?.conditions) &&
+    token.conditions.some((c: any) => typeof c === 'string' && c.toLowerCase() === 'blinded');
+  const rawCond = (token?.visionCondition as TokenVisionCondition | undefined) || 'normal';
+  const visionCondition: TokenVisionCondition =
+    rawCond === 'blinded' || hasBlindedCondition
+      ? 'blinded'
+      : rawCond === 'magical_darkness'
+        ? 'magical_darkness'
+        : 'normal';
+
+  const carriedLight = resolveCarriedLight(token);
+  const hasGlowLight = Boolean(token?.glowLight);
+
+  // Resolve 3-tier local light level: Token Override > Room Zone > Global Map
+  const tokenCenterOffset = ((token?.size || 1) * gridSize) / 2;
+  const cx = (token?.x || 0) + tokenCenterOffset;
+  const cy = (token?.y || 0) + tokenCenterOffset;
+
+  let lightLevel: SceneLightLevel;
+  let lightSource: 'token_override' | 'room_zone' | 'map_global';
+  let roomLabel: string | undefined;
+
+  const tokenLightOverride = token?.lightLevelOverride as ('inherit' | SceneLightLevel | undefined);
+  if (tokenLightOverride === 'bright' || tokenLightOverride === 'dim' || tokenLightOverride === 'darkness') {
+    lightLevel = tokenLightOverride;
+    lightSource = 'token_override';
+  } else {
+    const roomMatch = resolveRoomLightForPoint(cx, cy, roomAnnotations, mapDimensions);
+    if (roomMatch) {
+      lightLevel = roomMatch.lightLevel;
+      lightSource = 'room_zone';
+      roomLabel = roomMatch.roomLabel;
+    } else {
+      lightLevel = resolveSceneLightLevel(visionConfig);
+      lightSource = 'map_global';
+    }
+  }
+
+  // Case 1: Blinded — strictly 5 ft (own square) regardless of light or darkvision
+  if (visionCondition === 'blinded') {
+    return {
+      sightRadiusFt: BLINDED_VISION_FT,
+      displayRadiusFt: BLINDED_VISION_FT,
+      lightLevel: 'darkness',
+      lightSource,
+      roomLabel,
+      visionCondition,
+      carriedLight,
+      carriedLightActive: false,
+      baseLabel: 'Blinded (5 ft)'
+    };
+  }
+
+  // Case 2: Magical Darkness — suppresses normal Darkvision & non-magical light; Daylight spell or Truesight/Blindsight/Devil's Sight pierces
+  if (visionCondition === 'magical_darkness') {
+    const char = findCharacterForToken(token, characters);
+    const specialFt = getMagicalDarknessSightFt(char, hudCharacter);
+    const sightRadiusFt = Math.max(BLINDED_VISION_FT, specialFt);
+    const daylightPierces = carriedLight.id === 'daylight_spell';
+    const carriedLightActive = daylightPierces;
+    const displayRadiusFt = daylightPierces ? Math.max(sightRadiusFt, carriedLight.radiusFt) : sightRadiusFt;
+    return {
+      sightRadiusFt,
+      displayRadiusFt,
+      lightLevel: daylightPierces ? 'bright' : 'darkness',
+      lightSource,
+      roomLabel,
+      visionCondition,
+      carriedLight,
+      carriedLightActive,
+      baseLabel: specialFt > 0 ? `Pierces Magical Darkness (${specialFt} ft)` : 'Magical Darkness (5 ft)'
+    };
+  }
+
+  // Case 3: Normal vision resolution
+  let baseFt: number;
+  let baseLabel: string;
+
+  if (typeof token?.visionRadiusOverride === 'number' && token.visionRadiusOverride > 0) {
+    baseFt = token.visionRadiusOverride;
+    baseLabel = `Override ${baseFt} ft`;
+  } else if (useCharacterSheet) {
+    const resolved = resolveCharacterVision(token, characters, hudCharacter);
+    baseFt = resolved.radiusFt;
+    baseLabel = resolved.label;
+  } else {
+    baseFt = typeof token?.visionRadius === 'number' ? token.visionRadius : STANDARD_DARKVISION_FT;
+    baseLabel = `Vision ${baseFt} ft`;
+  }
+
+  const sightRadiusFt = applyLightLevelToVisionFt(baseFt, lightLevel);
+  const carriedLightActive = carriedLight.radiusFt > 0;
+  const maxLightFt = Math.max(
+    carriedLightActive ? carriedLight.radiusFt : 0,
+    hasGlowLight ? TORCH_LIGHT_RADIUS_FT : 0
+  );
+  const displayRadiusFt = Math.max(sightRadiusFt, maxLightFt);
+
+  return {
+    sightRadiusFt,
+    displayRadiusFt,
+    lightLevel,
+    lightSource,
+    roomLabel,
+    visionCondition,
+    carriedLight,
+    carriedLightActive,
+    baseLabel
+  };
 }

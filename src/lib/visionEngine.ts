@@ -1,4 +1,4 @@
-import { WallSegment, WallType, DoorState } from '../types';
+import { WallSegment, WallType, DoorState, SceneLightLevel } from '../types';
 
 export interface VisionSource {
   id: string;
@@ -9,6 +9,7 @@ export interface VisionSource {
   directionDegrees?: number; // e.g. 0 to 360 facing angle
   color?: string;
   dimRadiusPx?: number;
+  lightLevel?: SceneLightLevel;
 }
 
 export interface RayHit {
@@ -23,6 +24,7 @@ export interface VisibilityPolygon {
   points: number[]; // [x0, y0, x1, y1, ...]
   center: { x: number; y: number };
   radius: number;
+  lightLevel?: SceneLightLevel;
 }
 
 /**
@@ -239,7 +241,7 @@ export function computeVisibilityPolygon(
   }
 
   const doorSig = walls && walls.length > 0 ? getWallsDoorSignature(walls) : '0';
-  const cacheKey = `${source.id}|${Math.round(cx * 2)}|${Math.round(cy * 2)}|${Math.round(maxRadius)}|${coneAngleDeg}|${dirAngleDeg}|${Math.round(mapBounds?.width || 0)}x${Math.round(mapBounds?.height || 0)}|${doorSig}`;
+  const cacheKey = `${source.id}|${Math.round(cx * 2)}|${Math.round(cy * 2)}|${Math.round(maxRadius)}|${coneAngleDeg}|${dirAngleDeg}|${source.lightLevel || ''}|${Math.round(mapBounds?.width || 0)}x${Math.round(mapBounds?.height || 0)}|${doorSig}`;
   const cachedPoly = wallCacheMap.get(cacheKey);
   if (cachedPoly) {
     return cachedPoly;
@@ -293,7 +295,8 @@ export function computeVisibilityPolygon(
       sourceId: source.id,
       points,
       center: { x: cx, y: cy },
-      radius: maxRadius
+      radius: maxRadius,
+      lightLevel: source.lightLevel
     };
     if (wallCacheMap.size > 500) wallCacheMap.clear();
     wallCacheMap.set(cacheKey, fastResult);
@@ -451,7 +454,8 @@ export function computeVisibilityPolygon(
     sourceId: source.id,
     points,
     center: { x: cx, y: cy },
-    radius: maxRadius
+    radius: maxRadius,
+    lightLevel: source.lightLevel
   };
   if (wallCacheMap.size > 500) wallCacheMap.clear();
   wallCacheMap.set(cacheKey, finalResult);

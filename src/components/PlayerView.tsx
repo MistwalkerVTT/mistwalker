@@ -82,7 +82,7 @@ import { ArenaLoadingScreen } from './arena';
 import { PlayerDiceRollerModal } from './PlayerDiceRollerModal';
 import { DdbDiceRollEvent } from '../types/dice';
 import { DICE_COLOR_PRESETS, DiceColorPreset } from '../graphics/dice/diceTextures';
-import { WallSegment, VisionConfig, RoomAnnotation, normalizeRoomAnnotations, Combatant, isMonsterToken, AURA_PRESETS, AURA_COLOR_PALETTE, TokenAura, AuraPreset } from '../types';
+import { WallSegment, VisionConfig, SceneLightLevel, CarriedLightType, TokenVisionCondition, TokenVisionScopeOverride, RoomAnnotation, normalizeRoomAnnotations, Combatant, isMonsterToken, AURA_PRESETS, AURA_COLOR_PALETTE, TokenAura, AuraPreset } from '../types';
 import { getAuraVideoUrl } from '../effects/db/tokenFxMap';
 import homeBackgroundImage from '../assets/images/home_background.jpg';
 import sceneBackdropImage from '../assets/images/scene_backdrop.jpg';
@@ -97,7 +97,7 @@ import {
 } from '../data/defaultCharacters';
 import { repairMonsterToken } from '../data/srdMonstersCatalog';
 import { Character } from '../types/character';
-import { resolveCharacterVision, resolveCharacterVisionRadiusFt, resolveSceneLightLevel, applyLightLevelToVisionFt, TORCH_LIGHT_RADIUS_FT } from '../lib/characterVision';
+import { resolveEffectiveTokenVision, resolveCarriedLight, CARRIED_LIGHT_PRESETS } from '../lib/characterVision';
 import {
   computeVisibilityPolygon,
   isPointInPolygon,
@@ -217,6 +217,11 @@ interface Token {
   isFlying?: boolean;
   haloActive?: boolean;
   torchLit?: boolean;
+  carriedLight?: CarriedLightType;
+  lightLevelOverride?: 'inherit' | SceneLightLevel;
+  visionRadiusOverride?: number | null;
+  visionCondition?: TokenVisionCondition;
+  visionScopeOverride?: TokenVisionScopeOverride;
   videoUrl?: string;
   bubbles?: TokenStatusBubble[];
 }
@@ -1013,32 +1018,36 @@ const PlayerToken = React.memo(({
           cloudGroupRef={cloudGroupRef}
         />
 
-        {/* 2.6 Lit Torch Indicator Badge */}
-        {token.torchLit && (
-          <Group x={radius * 1.65} y={radius * 0.35} listening={false}>
-            <Circle
-              radius={Math.max(8, tokenPx * 0.16)}
-              fill="#431407"
-              stroke="#fb923c"
-              strokeWidth={1.5}
-              shadowColor="#f97316"
-              shadowBlur={8}
-              shadowOpacity={0.9}
-              listening={false}
-              perfectDrawEnabled={false}
-            />
-            <Text
-              x={-Math.max(8, tokenPx * 0.16)}
-              y={-Math.max(6, tokenPx * 0.12)}
-              width={Math.max(16, tokenPx * 0.32)}
-              align="center"
-              text="🔥"
-              fontSize={Math.max(10, Math.round(tokenPx * 0.2))}
-              listening={false}
-              perfectDrawEnabled={false}
-            />
-          </Group>
-        )}
+        {/* 2.6 Carried Light Indicator Badge (Candle / Torch / Lantern / Light / Daylight) */}
+        {(() => {
+          const light = resolveCarriedLight(token);
+          if (light.radiusFt <= 0) return null;
+          return (
+            <Group x={radius * 1.65} y={radius * 0.35} listening={false}>
+              <Circle
+                radius={Math.max(8, tokenPx * 0.16)}
+                fill={light.badgeFill}
+                stroke={light.badgeStroke}
+                strokeWidth={1.5}
+                shadowColor={light.color}
+                shadowBlur={8}
+                shadowOpacity={0.9}
+                listening={false}
+                perfectDrawEnabled={false}
+              />
+              <Text
+                x={-Math.max(8, tokenPx * 0.16)}
+                y={-Math.max(6, tokenPx * 0.12)}
+                width={Math.max(16, tokenPx * 0.32)}
+                align="center"
+                text={light.emoji}
+                fontSize={Math.max(10, Math.round(tokenPx * 0.2))}
+                listening={false}
+                perfectDrawEnabled={false}
+              />
+            </Group>
+          );
+        })()}
 
         {/* 3. Token Status & Lasting Debuff Bubbles (Hunter's Mark, Hex, AC-like indicator badges) */}
         <TokenBubblesKonvaOverlay bubbles={token.bubbles} tokenWidth={tokenPx} />
@@ -8115,26 +8124,31 @@ export default function PlayerView() {
     }
   }, [claimedToken?.name]);
 
-  // Whether strict Individual Player Vision is active for this client
+  // Whether strict Individual Player Vision is active for this client (respects per-token visionScopeOverride)
   const isIndividualVisionActive = Boolean(
     visionConfig.enabled &&
-    visionConfig.visionMode === 'individual' &&
     stationMode !== 'tv_table' &&
-    claimedTokenId
+    claimedTokenId &&
+    (
+      claimedToken?.visionScopeOverride === 'individual' ||
+      (claimedToken?.visionScopeOverride !== 'shared' && visionConfig.visionMode === 'individual')
+    )
   );
 
-  // Active DM Scene Light Setting (Bright Light / Dim Light / Darkness)
-  const sceneLightLevel = resolveSceneLightLevel(visionConfig);
-
-  // Resolved character-sheet vision info for the claimed player token
-  const claimedVisionInfo = useMemo(() => {
+  // Unified 3-layer vision & local lighting info for the claimed player token
+  const claimedEffectiveVision = useMemo(() => {
     if (!claimedToken) return null;
-    const base = resolveCharacterVision(claimedToken, compendiumCharacters, hudCharacterData);
-    return {
-      ...base,
-      effectiveRadiusFt: applyLightLevelToVisionFt(base.radiusFt, sceneLightLevel)
-    };
-  }, [claimedToken, compendiumCharacters, hudCharacterData, sceneLightLevel]);
+    return resolveEffectiveTokenVision({
+      token: claimedToken,
+      characters: compendiumCharacters,
+      visionConfig,
+      roomAnnotations,
+      mapDimensions: { width: targetMapW, height: targetMapH },
+      gridSize,
+      useCharacterSheet: isIndividualVisionActive,
+      hudCharacter: hudCharacterData
+    });
+  }, [claimedToken, compendiumCharacters, visionConfig, roomAnnotations, targetMapW, targetMapH, gridSize, isIndividualVisionActive, hudCharacterData]);
 
   // Cache previous playerVisionSources array by signature so monster movements never invalidate activeFovPolygons
   const prevPlayerVisionSourcesRef = useRef<{ sig: string; list: VisionSource[] }>({ sig: '', list: [] });
@@ -8161,12 +8175,21 @@ export default function PlayerView() {
       ? allFriendlyVisionTokens.filter((t) => t.id === claimedTokenId)
       : allFriendlyVisionTokens;
 
+    const mapDims = { width: targetMapW, height: targetMapH };
     const sources: VisionSource[] = [];
     for (const t of activeVisionTokens) {
-      const baseVisionFeet = isIndividualVisionActive
-        ? resolveCharacterVisionRadiusFt(t, compendiumCharacters, t.id === claimedTokenId ? hudCharacterData : null)
-        : (typeof t.visionRadius === 'number' ? t.visionRadius : 60);
-      const visionFeet = applyLightLevelToVisionFt(baseVisionFeet, sceneLightLevel);
+      const eff = resolveEffectiveTokenVision({
+        token: t,
+        characters: compendiumCharacters,
+        visionConfig,
+        roomAnnotations,
+        mapDimensions: mapDims,
+        gridSize,
+        useCharacterSheet: isIndividualVisionActive || t.visionScopeOverride === 'individual',
+        hudCharacter: t.id === claimedTokenId ? hudCharacterData : null
+      });
+
+      const visionFeet = eff.sightRadiusFt;
       if (visionFeet <= 0) continue;
       const radiusPx = (visionFeet / 5) * gridSize;
       const angle = t.visionAngle !== undefined ? t.visionAngle : 360;
@@ -8180,11 +8203,12 @@ export default function PlayerView() {
         radiusPx,
         angleDegrees: angle,
         directionDegrees: direction,
-        color: t.visionColor || '#ffd166'
+        color: t.visionColor || '#ffd166',
+        lightLevel: eff.lightLevel
       });
 
-      // Glow Light: token radiates 20ft bright + 20ft dim light that reveals the area around it
-      if ((t as any).glowLight) {
+      // Glow Light: token radiates 20ft bright + 20ft dim light (suppressed if blinded or in magical darkness)
+      if ((t as any).glowLight && eff.visionCondition === 'normal') {
         sources.push({
           id: `glow-${t.id}`,
           x: t.x + tokenCenterOffset,
@@ -8192,33 +8216,36 @@ export default function PlayerView() {
           radiusPx: (40 / 5) * gridSize,
           angleDegrees: 360,
           directionDegrees: 0,
-          color: '#fde68a'
+          color: '#fde68a',
+          lightLevel: 'bright'
         });
       }
 
-      // Carried Torch: 20ft bright + 20ft dim warm flame light (40ft total)
-      if ((t as any).torchLit) {
+      // Carried Light (Candle 10ft / Torch 40ft / Light 40ft / Lantern 60ft / Daylight 120ft)
+      if (eff.carriedLightActive && eff.carriedLight.radiusFt > 0) {
         sources.push({
           id: `torch-token-${t.id}`,
           x: t.x + tokenCenterOffset,
           y: t.y + tokenCenterOffset,
-          radiusPx: (TORCH_LIGHT_RADIUS_FT / 5) * gridSize,
+          radiusPx: (eff.carriedLight.radiusFt / 5) * gridSize,
           angleDegrees: 360,
           directionDegrees: 0,
-          color: '#f59e0b'
+          color: eff.carriedLight.color,
+          lightLevel: 'bright'
         });
       }
     }
 
-    // In Individual Vision mode, if a teammate is carrying a lit torch or Glow Light with unobstructed LOS
-    // to the player's claimed token, allow the player to see that light source across the room (walls still block it).
-    if (isIndividualVisionActive && activeVisionTokens.length > 0) {
+    // In Individual Vision mode, if a teammate is carrying a lit light source with unobstructed LOS
+    // to the player's claimed token (and the viewer is not blinded), allow the player to see that light across the room.
+    if (isIndividualVisionActive && activeVisionTokens.length > 0 && claimedEffectiveVision?.visionCondition !== 'blinded') {
       const viewer = activeVisionTokens[0];
       const vX = viewer.x + ((viewer.size || 1) * gridSize) / 2;
       const vY = viewer.y + ((viewer.size || 1) * gridSize) / 2;
       for (const other of allFriendlyVisionTokens) {
         if (other.id === viewer.id) continue;
-        if (!(other as any).torchLit && !(other as any).glowLight) continue;
+        const otherLight = resolveCarriedLight(other);
+        if (otherLight.radiusFt <= 0 && !(other as any).glowLight) continue;
         const oX = other.x + ((other.size || 1) * gridSize) / 2;
         const oY = other.y + ((other.size || 1) * gridSize) / 2;
         if (isLineOfSightBlocked({ x: vX, y: vY }, { x: oX, y: oY }, walls)) continue;
@@ -8231,18 +8258,20 @@ export default function PlayerView() {
             radiusPx: (40 / 5) * gridSize,
             angleDegrees: 360,
             directionDegrees: 0,
-            color: '#fde68a'
+            color: '#fde68a',
+            lightLevel: 'bright'
           });
         }
-        if ((other as any).torchLit) {
+        if (otherLight.radiusFt > 0) {
           sources.push({
             id: `torch-token-${other.id}`,
             x: oX,
             y: oY,
-            radiusPx: (TORCH_LIGHT_RADIUS_FT / 5) * gridSize,
+            radiusPx: (otherLight.radiusFt / 5) * gridSize,
             angleDegrees: 360,
             directionDegrees: 0,
-            color: '#f59e0b'
+            color: otherLight.color,
+            lightLevel: 'bright'
           });
         }
       }
@@ -8257,14 +8286,21 @@ export default function PlayerView() {
           // In Player View, a torch only provides vision if at least one active vision token has line of sight to it,
           // or if it is inside an already revealed area. Torches in unvisited rooms behind walls never pierce fog!
           const isTorchSeenByPlayer = activeVisionTokens.some(t => {
+            const eff = resolveEffectiveTokenVision({
+              token: t,
+              characters: compendiumCharacters,
+              visionConfig,
+              roomAnnotations,
+              mapDimensions: mapDims,
+              gridSize,
+              useCharacterSheet: isIndividualVisionActive || t.visionScopeOverride === 'individual',
+              hudCharacter: t.id === claimedTokenId ? hudCharacterData : null
+            });
+            if (eff.visionCondition === 'blinded') return false;
             const tCenterX = t.x + ((t.size || 1) * gridSize) / 2;
             const tCenterY = t.y + ((t.size || 1) * gridSize) / 2;
             const d = distanceBetween(tCenterX, tCenterY, tx, ty);
-            const baseVisionFeet = isIndividualVisionActive
-              ? resolveCharacterVisionRadiusFt(t, compendiumCharacters, t.id === claimedTokenId ? hudCharacterData : null)
-              : (typeof t.visionRadius === 'number' ? t.visionRadius : 60);
-            const visionFeet = applyLightLevelToVisionFt(baseVisionFeet, sceneLightLevel);
-            const maxSight = ((visionFeet / 5) * gridSize) + 60;
+            const maxSight = ((eff.sightRadiusFt / 5) * gridSize) + 60;
             if (d > maxSight) return false;
             return !isLineOfSightBlocked({ x: tCenterX, y: tCenterY }, { x: tx, y: ty }, walls);
           });
@@ -8281,21 +8317,22 @@ export default function PlayerView() {
             x: tx,
             y: ty,
             radiusPx: tr,
-            color: '#f59e0b'
+            color: '#f59e0b',
+            lightLevel: 'bright'
           });
         }
       }
     }
 
     const sig = sources
-      .map(s => `${s.id}:${Math.round(s.x * 2)},${Math.round(s.y * 2)}:${Math.round(s.radiusPx)}:${s.angleDegrees || 360}:${s.directionDegrees || 0}:${s.color || ''}`)
+      .map(s => `${s.id}:${Math.round(s.x * 2)},${Math.round(s.y * 2)}:${Math.round(s.radiusPx)}:${s.angleDegrees || 360}:${s.directionDegrees || 0}:${s.color || ''}:${s.lightLevel || ''}`)
       .join('|');
     if (sig === prevPlayerVisionSourcesRef.current.sig) {
       return prevPlayerVisionSourcesRef.current.list;
     }
     prevPlayerVisionSourcesRef.current = { sig, list: sources };
     return sources;
-  }, [tokens, compendiumCharacters, hudCharacterData, gridSize, visionConfig.enabled, sceneLightLevel, isIndividualVisionActive, claimedTokenId, boardAnimatedFeatures, targetMapW, targetMapH, walls, reveals, polygonReveals]);
+  }, [tokens, compendiumCharacters, hudCharacterData, roomAnnotations, gridSize, visionConfig, isIndividualVisionActive, claimedTokenId, claimedEffectiveVision?.visionCondition, boardAnimatedFeatures, targetMapW, targetMapH, walls, reveals, polygonReveals]);
 
   // Compute active FOV polygons for player vision
   const activeFovPolygons = useMemo<VisibilityPolygon[]>(() => {
@@ -8820,42 +8857,54 @@ export default function PlayerView() {
                     </button>
 
                     {/* Individual Vision Status Badge */}
-                    {visionConfig.enabled && visionConfig.visionMode === 'individual' && stationMode !== 'tv_table' && (() => {
-                      const hasTorch = Boolean(claimedToken?.torchLit);
-                      const hasGlow = Boolean((claimedToken as any)?.glowLight);
-                      const baseEffectiveFt = claimedVisionInfo?.effectiveRadiusFt ?? 15;
-                      const displayRangeFt = (hasTorch || hasGlow) ? Math.max(baseEffectiveFt, TORCH_LIGHT_RADIUS_FT) : baseEffectiveFt;
-                      const lightLabel = sceneLightLevel === 'bright' ? '☀️ Bright' : sceneLightLevel === 'dim' ? '🌆 Dim' : '🌑 Dark';
+                    {visionConfig.enabled && stationMode !== 'tv_table' && (visionConfig.visionMode === 'individual' || claimedToken?.visionScopeOverride === 'individual') && (() => {
+                      const eff = claimedEffectiveVision;
+                      const isBlinded = eff?.visionCondition === 'blinded';
+                      const isMagDark = eff?.visionCondition === 'magical_darkness';
+                      const hasLight = Boolean(eff?.carriedLightActive && eff.carriedLight.radiusFt > 0);
+                      const displayRangeFt = eff?.displayRadiusFt ?? 15;
+                      const lightLabel = eff?.lightLevel === 'bright' ? '☀️ Bright' : eff?.lightLevel === 'dim' ? '🌆 Dim' : '🌑 Dark';
+                      const subContext = isBlinded
+                        ? '🙈 Blinded (5 ft)'
+                        : isMagDark
+                          ? `🌑 Magical Darkness`
+                          : hasLight && eff
+                            ? `${eff.carriedLight.emoji} ${eff.carriedLight.shortLabel} ${eff.carriedLight.radiusFt}ft • ${lightLabel}`
+                            : eff?.roomLabel
+                              ? `${lightLabel} • ${eff.roomLabel}`
+                              : `${lightLabel} • ${eff?.baseLabel || 'Normal Vision'}`;
                       return (
                         <div
                           className={`w-full flex items-center rounded-xl border ${
-                            isIndividualVisionActive
-                              ? hasTorch
-                                ? 'bg-orange-950/45 border-orange-500/45 text-orange-100'
-                                : 'bg-indigo-950/50 border-indigo-500/40 text-indigo-200'
-                              : 'bg-amber-950/50 border-amber-500/40 text-amber-200'
+                            !isIndividualVisionActive
+                              ? 'bg-amber-950/50 border-amber-500/40 text-amber-200'
+                              : isBlinded || isMagDark
+                                ? 'bg-rose-950/50 border-rose-500/50 text-rose-200'
+                                : hasLight
+                                  ? 'bg-orange-950/45 border-orange-500/45 text-orange-100'
+                                  : 'bg-indigo-950/50 border-indigo-500/40 text-indigo-200'
                           } ${isFull ? 'px-2.5 py-2 gap-2 text-[11px] font-mono' : 'p-2.5 justify-center'}`}
                           title={
-                            isIndividualVisionActive && claimedVisionInfo
-                              ? `Individual Vision (${sceneLightLevel === 'bright' ? 'Bright Light' : sceneLightLevel === 'dim' ? 'Dim Light' : 'Darkness'}): ${displayRangeFt} ft (${claimedVisionInfo.label})${hasTorch ? ' + Torch (40 ft)' : ''}${hasGlow ? ' + Glow Light (40 ft)' : ''}`
+                            isIndividualVisionActive && eff
+                              ? `Individual Vision: ${displayRangeFt} ft (${eff.baseLabel}, ${lightLabel}${eff.roomLabel ? ` in ${eff.roomLabel}` : eff.lightSource === 'token_override' ? ' [DM Override]' : ''})${hasLight ? ` + ${eff.carriedLight.label}` : ''}`
                               : 'Individual Vision is enabled — claim your character token to see from your own sight range'
                           }
                         >
-                          {hasTorch && isIndividualVisionActive ? (
+                          {hasLight && isIndividualVisionActive && !isBlinded ? (
                             <Flame className="w-4 h-4 shrink-0 text-orange-400 animate-pulse" />
                           ) : (
-                            <Eye className={`w-4 h-4 shrink-0 ${isIndividualVisionActive ? 'text-indigo-400' : 'text-amber-400'}`} />
+                            <Eye className={`w-4 h-4 shrink-0 ${!isIndividualVisionActive ? 'text-amber-400' : isBlinded ? 'text-rose-400' : 'text-indigo-400'}`} />
                           )}
                           {isFull && (
                             <div className="flex flex-col flex-1 min-w-0">
                               <span className="font-bold truncate">
                                 {isIndividualVisionActive
-                                  ? `Individual • ${displayRangeFt} ft${hasTorch ? ' 🔥' : ''}`
+                                  ? `Individual • ${displayRangeFt} ft${hasLight && !isBlinded ? ` ${eff?.carriedLight.emoji}` : isBlinded ? ' 🙈' : ''}`
                                   : 'Claim Hero for Vision'}
                               </span>
-                              {isIndividualVisionActive && claimedVisionInfo && (
-                                <span className={`text-[9px] truncate ${hasTorch ? 'text-orange-200/85' : 'text-indigo-300/80'}`}>
-                                  {hasTorch ? `🔥 Torch 40ft • ${lightLabel}` : `${lightLabel} • ${claimedVisionInfo.label}`}
+                              {isIndividualVisionActive && eff && (
+                                <span className={`text-[9px] truncate ${isBlinded ? 'text-rose-300/90' : hasLight ? 'text-orange-200/85' : 'text-indigo-300/80'}`}>
+                                  {subContext}
                                 </span>
                               )}
                             </div>
@@ -9786,6 +9835,7 @@ export default function PlayerView() {
           walls={walls}
           tokens={tokens}
           characters={compendiumCharacters}
+          roomAnnotations={roomAnnotations}
           gridSize={gridSize}
           mapDimensions={mapDimensions}
           isPlayerView={true}
@@ -10189,30 +10239,51 @@ export default function PlayerView() {
                   </div>
                 </div>
 
-                {/* Torch Light Toggle (Player / Ally Tokens) */}
-                {!isMonsterToken(currentToken) && !currentToken.isMonster && currentToken.category !== 'monster' && currentToken.isPlayer !== false && (
-                  <div className="bg-zinc-900/90 border border-orange-500/30 rounded-xl p-2.5 flex items-center justify-between">
-                    <div className="flex flex-col">
-                      <span className="text-[9px] text-orange-300 uppercase font-bold tracking-wider font-mono flex items-center gap-1">
-                        <Flame className="w-3 h-3 text-orange-400" /> Torch Light
-                      </span>
-                      <span className="text-[9px] text-zinc-400 font-mono">20ft bright + 20ft dim</span>
+                {/* Carried Light Source Picker (Player / Ally Tokens) */}
+                {!isMonsterToken(currentToken) && !currentToken.isMonster && currentToken.category !== 'monster' && currentToken.isPlayer !== false && (() => {
+                  const activeCarried = resolveCarriedLight(currentToken);
+                  return (
+                    <div className="bg-zinc-900/90 border border-orange-500/30 rounded-xl p-2.5 flex flex-col gap-1.5">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[9px] text-orange-300 uppercase font-bold tracking-wider font-mono flex items-center gap-1">
+                          <Flame className="w-3 h-3 text-orange-400" /> Carried Light
+                        </span>
+                        <span className="text-[9px] font-mono text-zinc-400">
+                          {activeCarried.radiusFt > 0 ? `${activeCarried.emoji} ${activeCarried.label}` : 'Off'}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-5 gap-1">
+                        {(['none', 'candle', 'torch', 'lantern', 'light_spell'] as CarriedLightType[]).map((lightId) => {
+                          const preset = CARRIED_LIGHT_PRESETS[lightId];
+                          const isSelected = activeCarried.id === lightId;
+                          return (
+                            <button
+                              key={lightId}
+                              type="button"
+                              onClick={() =>
+                                handleUpdateToken(currentToken.id, {
+                                  carriedLight: lightId,
+                                  torchLit: lightId === 'torch'
+                                })
+                              }
+                              className={`py-1 px-1 rounded-lg text-[9px] font-bold font-mono transition-all cursor-pointer border text-center ${
+                                isSelected
+                                  ? lightId === 'none'
+                                    ? 'bg-zinc-700 text-white border-zinc-500'
+                                    : 'bg-orange-500/25 text-orange-100 border-orange-400/80 shadow-[0_0_8px_rgba(249,115,22,0.35)]'
+                                  : 'bg-zinc-850 hover:bg-zinc-800 text-zinc-400 border-zinc-800'
+                              }`}
+                              title={preset.label}
+                            >
+                              {preset.emoji ? `${preset.emoji}` : 'Off'}
+                              <div className="text-[8px] leading-tight mt-0.5 truncate">{preset.shortLabel}</div>
+                            </button>
+                          );
+                        })}
+                      </div>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => handleUpdateToken(currentToken.id, { torchLit: !currentToken.torchLit })}
-                      className={`px-2.5 py-1 rounded-lg text-[10px] font-bold font-mono transition-all cursor-pointer flex items-center gap-1 border ${
-                        currentToken.torchLit
-                          ? 'bg-orange-500/25 text-orange-200 border-orange-400/80 shadow-[0_0_12px_rgba(249,115,22,0.45)]'
-                          : 'bg-zinc-800 hover:bg-zinc-700 text-zinc-300 border-zinc-700'
-                      }`}
-                      title={currentToken.torchLit ? 'Extinguish carried torch' : 'Light a torch (40 ft warm light radius)'}
-                    >
-                      <Flame className={`w-3 h-3 ${currentToken.torchLit ? 'text-orange-300 animate-pulse' : 'text-zinc-400'}`} />
-                      <span>{currentToken.torchLit ? 'Torch Lit' : 'Light Torch'}</span>
-                    </button>
-                  </div>
-                )}
+                  );
+                })()}
 
                 {/* Special Effects: Glowing Halo (character-specific) */}
 {canTokenHaveHalo(currentToken.name) && (

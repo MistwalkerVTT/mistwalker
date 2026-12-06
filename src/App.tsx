@@ -175,6 +175,10 @@ import {
   WallType,
   DoorState,
   VisionConfig,
+  SceneLightLevel,
+  CarriedLightType,
+  TokenVisionCondition,
+  TokenVisionScopeOverride,
   CampaignMode,
   RoomAnnotation,
   ChapterPdfDigest,
@@ -227,6 +231,7 @@ import {
 import { DEMO_GV_CAMPAIGN, DEMO_GV_SCENE, DEMO_GV_CHAPTER, DEMO_GV_ROOM_ZONES, DEMO_GV_TOKENS } from './data/demoCampaignGv';
 import ReactMarkdown from 'react-markdown';
 import { snapPointToGrid, findNearestWall, segmentsIntersect } from './lib/visionEngine';
+import { CARRIED_LIGHT_PRESETS, resolveCarriedLight } from './lib/characterVision';
 import { Toaster, toast } from 'sonner';
 import { undoRedo } from './services/undoRedoService';
 import homeBackgroundImage from './assets/images/home_background.jpg';
@@ -280,6 +285,11 @@ interface Token {
   isFlying?: boolean;
   haloActive?: boolean;
   torchLit?: boolean;
+  carriedLight?: CarriedLightType;
+  lightLevelOverride?: 'inherit' | SceneLightLevel;
+  visionRadiusOverride?: number | null;
+  visionCondition?: TokenVisionCondition;
+  visionScopeOverride?: TokenVisionScopeOverride;
   monsterState?: TokenMonsterState;
   bubbles?: TokenStatusBubble[];
   customMonsterData?: any;
@@ -6765,7 +6775,12 @@ export default function App() {
             elevation: t.elevation,
             isFlying: t.isFlying,
             haloActive: (t as any).haloActive,
-            torchLit: (t as any).torchLit
+            torchLit: (t as any).torchLit,
+            carriedLight: (t as any).carriedLight,
+            lightLevelOverride: (t as any).lightLevelOverride,
+            visionRadiusOverride: (t as any).visionRadiusOverride,
+            visionCondition: (t as any).visionCondition,
+            visionScopeOverride: (t as any).visionScopeOverride
           }))
         };
 
@@ -8951,29 +8966,63 @@ export default function App() {
     toast.success('Generated dungeon chamber with reinforced door');
   }, [gridSize]);
 
-  const handleUpdateTokenVision = useCallback((tokenId: string, updates: { visionRadius?: number; visionAngle?: number }) => {
-    setTokens(prev => prev.map(t => {
-      if (t.id === tokenId) {
-        const isAlly = t.category === 'ally' || !!(t as any).allyId;
-        const isMonster = !isAlly && (isMonsterToken(t) || t.isMonster === true || t.category === 'monster' || t.isPlayer === false);
-        if (isMonster) {
+  const handleUpdateTokenVision = useCallback((tokenId: string, updates: Record<string, any>) => {
+    setTokens(prev => {
+      const next = prev.map(t => {
+        if (t.id === tokenId) {
+          const isAlly = t.category === 'ally' || !!(t as any).allyId;
+          const isMonster = !isAlly && (isMonsterToken(t) || t.isMonster === true || t.category === 'monster' || t.isPlayer === false);
+          if (isMonster) {
+            return {
+              ...t,
+              isMonster: true,
+              isPlayer: false,
+              category: 'monster',
+              visionEnabled: false,
+              visionRadius: 0
+            };
+          }
           return {
             ...t,
-            isMonster: true,
-            isPlayer: false,
-            category: 'monster',
-            visionEnabled: false,
-            visionRadius: 0
+            ...updates
           };
         }
-        return {
-          ...t,
-          ...updates
-        };
+        return t;
+      });
+      if (socketRef.current?.connected && activeMapIdRef.current === liveMapIdRef.current) {
+        socketRef.current.emit('SYNC_TOKENS', next);
       }
-      return t;
-    }));
-    toast.success('Updated token vision & lighting');
+      return next;
+    });
+  }, []);
+
+  const handlePreviewTokenVision = useCallback((tokenId: string) => {
+    setSelectedTokenIds((prev) => {
+      const alreadyPreviewing = visionConfig.dmPreviewMode && prev[0] === tokenId;
+      if (alreadyPreviewing) {
+        setVisionConfig((v) => ({ ...v, dmPreviewMode: false }));
+        return prev;
+      }
+      setVisionConfig((v) => ({ ...v, enabled: true, dmPreviewMode: true }));
+      return [tokenId];
+    });
+  }, [visionConfig.dmPreviewMode]);
+
+  const handleResetAllVisionOverrides = useCallback(() => {
+    setTokens((prev) => {
+      const next = prev.map((t) => ({
+        ...t,
+        lightLevelOverride: 'inherit' as const,
+        visionRadiusOverride: null,
+        visionCondition: 'normal' as const,
+        visionScopeOverride: 'inherit' as const
+      }));
+      if (socketRef.current?.connected && activeMapIdRef.current === liveMapIdRef.current) {
+        socketRef.current.emit('SYNC_TOKENS', next);
+      }
+      return next;
+    });
+    toast.success('Reset all per-player vision & lighting overrides to Auto');
   }, []);
 
   const handleDuplicateSelected = () => {
@@ -10141,6 +10190,9 @@ export default function App() {
           onDeleteWall={handleDeleteWall}
           onSplitWall={handleSplitWall}
           onUpdateTokenVision={handleUpdateTokenVision}
+          onPreviewTokenVision={handlePreviewTokenVision}
+          onResetAllVisionOverrides={handleResetAllVisionOverrides}
+          mapDimensions={mapDimensions}
           campaignMode={campaignMode}
           setCampaignMode={handleModeChange}
           roomAnnotations={roomAnnotations}
@@ -10254,6 +10306,9 @@ export default function App() {
               onGenerateRoomWalls={handleGeneratePresetRoom}
               selectedToken={tokens.find(t => selectedTokenIds.includes(t.id)) || null}
               onUpdateTokenVision={handleUpdateTokenVision}
+          onPreviewTokenVision={handlePreviewTokenVision}
+          onResetAllVisionOverrides={handleResetAllVisionOverrides}
+          mapDimensions={mapDimensions}
               campaignMode={campaignMode}
               onModeChange={handleModeChange}
               currentZonePolygonPoints={currentZonePolygonPoints}
@@ -10840,6 +10895,7 @@ export default function App() {
                 walls={walls}
                 tokens={tokens}
                 characters={compendiumCharacters}
+                roomAnnotations={roomAnnotations}
                 selectedTokenId={selectedTokenIds[0] || null}
                 isFogVisible={isFogVisible}
                 reveals={reveals}
@@ -13114,30 +13170,138 @@ export default function App() {
                    </div>
                  </div>
 
-                 {/* Torch Light Toggle (Player / Ally Tokens) */}
-                 {currentToken && !isMonsterToken(currentToken) && !currentToken.isMonster && currentToken.category !== 'monster' && currentToken.isPlayer !== false && (
-                   <div className="bg-zinc-900/90 border border-orange-500/30 rounded-xl p-2.5 flex items-center justify-between">
-                     <div className="flex flex-col">
-                       <span className="text-[9px] text-orange-300 uppercase font-bold tracking-wider font-mono flex items-center gap-1">
-                         <Flame className="w-3 h-3 text-orange-400" /> Torch Light
-                       </span>
-                       <span className="text-[9px] text-zinc-400 font-mono">20ft bright + 20ft dim</span>
+                 {/* Individual Vision & Lighting Controls (Player / Ally Tokens) */}
+                 {currentToken && !isMonsterToken(currentToken) && !currentToken.isMonster && currentToken.category !== 'monster' && currentToken.isPlayer !== false && (() => {
+                   const activeLight = resolveCarriedLight(currentToken);
+                   const lightOverride = currentToken.lightLevelOverride || 'inherit';
+                   const visionCond = currentToken.visionCondition || 'normal';
+                   return (
+                     <div className="bg-zinc-900/90 border border-orange-500/30 rounded-xl p-2.5 flex flex-col gap-2">
+                       <div className="flex items-center justify-between">
+                         <span className="text-[9px] text-orange-300 uppercase font-bold tracking-wider font-mono flex items-center gap-1">
+                           <Flame className="w-3 h-3 text-orange-400" /> Vision &amp; Light
+                         </span>
+                         <span className="text-[9px] font-mono text-zinc-400">
+                           {activeLight.radiusFt > 0 ? `${activeLight.emoji} ${activeLight.shortLabel} ${activeLight.radiusFt}ft` : 'No Gear Light'}
+                         </span>
+                       </div>
+
+                       {/* Carried Light Picker */}
+                       <div className="grid grid-cols-6 gap-1">
+                         {(['none', 'candle', 'torch', 'lantern', 'light_spell', 'daylight_spell'] as CarriedLightType[]).map((lid) => {
+                           const preset = CARRIED_LIGHT_PRESETS[lid];
+                           const isSelected = activeLight.id === lid;
+                           return (
+                             <button
+                               key={lid}
+                               type="button"
+                               onClick={() => handleUpdateDmToken({ carriedLight: lid, torchLit: lid === 'torch' })}
+                               className={`py-1 rounded-md text-[9px] font-bold font-mono transition-all cursor-pointer border text-center ${
+                                 isSelected
+                                   ? lid === 'none'
+                                     ? 'bg-zinc-700 text-white border-zinc-500'
+                                     : 'bg-orange-500/25 text-orange-100 border-orange-400/80 shadow-xs'
+                                   : 'bg-zinc-850 hover:bg-zinc-800 text-zinc-400 border-zinc-800'
+                               }`}
+                               title={preset.label}
+                             >
+                               {preset.emoji || 'Off'}
+                             </button>
+                           );
+                         })}
+                       </div>
+
+                       {/* Local Light Override */}
+                       <div className="flex items-center gap-1">
+                         <span className="text-[8px] font-mono uppercase text-zinc-400 w-10 shrink-0">Light:</span>
+                         <div className="grid grid-cols-4 gap-1 flex-1">
+                           {([
+                             { id: 'inherit', label: 'Auto' },
+                             { id: 'bright', label: '☀️' },
+                             { id: 'dim', label: '🌆' },
+                             { id: 'darkness', label: '🌑' }
+                           ] as const).map((opt) => (
+                             <button
+                               key={opt.id}
+                               type="button"
+                               onClick={() => handleUpdateDmToken({ lightLevelOverride: opt.id })}
+                               className={`py-0.5 rounded text-[9px] font-mono font-bold border cursor-pointer ${
+                                 lightOverride === opt.id
+                                   ? opt.id === 'bright'
+                                     ? 'bg-amber-500/25 border-amber-400/60 text-amber-200'
+                                     : opt.id === 'dim'
+                                       ? 'bg-orange-500/25 border-orange-400/60 text-orange-200'
+                                       : opt.id === 'darkness'
+                                         ? 'bg-indigo-500/25 border-indigo-400/60 text-indigo-200'
+                                         : 'bg-zinc-700 border-zinc-500 text-white'
+                                   : 'bg-zinc-850 border-zinc-800 text-zinc-400 hover:text-zinc-200'
+                               }`}
+                               title={opt.id === 'inherit' ? 'Use Room Zone or Map Light' : `Set ${currentToken.name}'s local light to ${opt.id}`}
+                             >
+                               {opt.label}
+                             </button>
+                           ))}
+                         </div>
+                       </div>
+
+                       {/* Sight Condition / Override */}
+                       <div className="flex items-center gap-1">
+                         <span className="text-[8px] font-mono uppercase text-zinc-400 w-10 shrink-0">Sight:</span>
+                         <div className="grid grid-cols-4 gap-1 flex-1">
+                           <button
+                             type="button"
+                             onClick={() => handleUpdateDmToken({ visionCondition: 'normal', visionRadiusOverride: null })}
+                             className={`py-0.5 rounded text-[8px] font-mono font-bold border cursor-pointer ${
+                               visionCond === 'normal' && !currentToken.visionRadiusOverride
+                                 ? 'bg-teal-500/25 border-teal-400/60 text-teal-200'
+                                 : 'bg-zinc-850 border-zinc-800 text-zinc-400 hover:text-zinc-200'
+                             }`}
+                           >
+                             Sheet
+                           </button>
+                           <button
+                             type="button"
+                             onClick={() => handleUpdateDmToken({ visionCondition: visionCond === 'blinded' ? 'normal' : 'blinded' })}
+                             className={`py-0.5 rounded text-[8px] font-mono font-bold border cursor-pointer ${
+                               visionCond === 'blinded'
+                                 ? 'bg-rose-500/30 border-rose-400/60 text-rose-200'
+                                 : 'bg-zinc-850 border-zinc-800 text-zinc-400 hover:text-rose-300'
+                             }`}
+                           >
+                             Blind
+                           </button>
+                           <button
+                             type="button"
+                             onClick={() => handleUpdateDmToken({ visionCondition: visionCond === 'magical_darkness' ? 'normal' : 'magical_darkness' })}
+                             className={`py-0.5 rounded text-[8px] font-mono font-bold border cursor-pointer ${
+                               visionCond === 'magical_darkness'
+                                 ? 'bg-purple-500/30 border-purple-400/60 text-purple-200'
+                                 : 'bg-zinc-850 border-zinc-800 text-zinc-400 hover:text-purple-300'
+                             }`}
+                           >
+                             MagDk
+                           </button>
+                           <button
+                             type="button"
+                             onClick={() =>
+                               handleUpdateDmToken({
+                                 visionCondition: 'normal',
+                                 visionRadiusOverride: currentToken.visionRadiusOverride === 60 ? 120 : 60
+                               })
+                             }
+                             className={`py-0.5 rounded text-[8px] font-mono font-bold border cursor-pointer ${
+                               visionCond === 'normal' && currentToken.visionRadiusOverride
+                                 ? 'bg-blue-500/30 border-blue-400/60 text-blue-200'
+                                 : 'bg-zinc-850 border-zinc-800 text-zinc-400 hover:text-blue-200'
+                             }`}
+                           >
+                             {currentToken.visionRadiusOverride ? `${currentToken.visionRadiusOverride}ft` : '60/120'}
+                           </button>
+                         </div>
+                       </div>
                      </div>
-                     <button
-                       type="button"
-                       onClick={() => handleUpdateDmToken({ torchLit: !currentToken.torchLit })}
-                       className={`px-2.5 py-1 rounded-lg text-[10px] font-bold font-mono transition-all cursor-pointer flex items-center gap-1 border ${
-                         currentToken.torchLit
-                           ? 'bg-orange-500/25 text-orange-200 border-orange-400/80 shadow-[0_0_12px_rgba(249,115,22,0.45)]'
-                           : 'bg-zinc-800 hover:bg-zinc-700 text-zinc-300 border-zinc-700'
-                       }`}
-                       title={currentToken.torchLit ? 'Extinguish carried torch' : 'Light a torch (40 ft warm light radius)'}
-                     >
-                       <Flame className={`w-3 h-3 ${currentToken.torchLit ? 'text-orange-300 animate-pulse' : 'text-zinc-400'}`} />
-                       <span>{currentToken.torchLit ? 'Torch Lit' : 'Light Torch'}</span>
-                     </button>
-                   </div>
-                 )}
+                   );
+                 })()}
 
                  {/* Special Effects: Glowing Halo (character-specific) */}
 {canTokenHaveHalo(currentToken?.name) && (
