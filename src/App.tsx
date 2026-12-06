@@ -7942,11 +7942,11 @@ export default function App() {
       return;
     }
 
-    // Check if we clicked on an existing token or its children
+    // Check if we clicked on an existing token, wall action handle, or their children
     let target = e.target;
     let isInteractive = false;
     while (target && target !== stage) {
-      if (target.name() === 'token') {
+      if (target.name() === 'token' || target.name() === 'wall-action-handle') {
         isInteractive = true;
         break;
       }
@@ -8924,6 +8924,7 @@ export default function App() {
       return prev.filter(w => w.id !== wallId);
     });
     setSelectedWallId(curr => curr === wallId ? null : curr);
+    setWallDrawStart(null);
     toast.info('Wall section deleted');
   }, []);
 

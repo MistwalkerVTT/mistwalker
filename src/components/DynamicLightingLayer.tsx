@@ -850,11 +850,18 @@ export const DynamicLightingLayer: React.FC<DynamicLightingLayerProps> = React.m
   );
 
   const visibleWallsForLayer = useMemo(() => {
-    if (campaignMode === 'run' && (isPlayerView || visionConfig.dmPreviewMode)) {
-      return walls.filter(w => w.wallType === 'door' || w.wallType === 'secret_door');
+    const base = (campaignMode === 'run' && (isPlayerView || visionConfig.dmPreviewMode))
+      ? walls.filter(w => w.wallType === 'door' || w.wallType === 'secret_door')
+      : walls;
+    // Render the selected wall last in Creator Mode so its delete/split/endpoint handles sit above adjacent walls
+    if (campaignMode === 'creator' && selectedWallId) {
+      const idx = base.findIndex(w => w.id === selectedWallId);
+      if (idx >= 0 && idx < base.length - 1) {
+        return [...base.slice(0, idx), ...base.slice(idx + 1), base[idx]];
+      }
     }
-    return walls;
-  }, [walls, campaignMode, isPlayerView, visionConfig.dmPreviewMode]);
+    return base;
+  }, [walls, campaignMode, isPlayerView, visionConfig.dmPreviewMode, selectedWallId]);
 
   const wallsInteractiveLayer = (
     <Layer id="walls-interactive-layer" listening={campaignMode === 'creator'}>
@@ -1235,6 +1242,7 @@ export const DynamicLightingLayer: React.FC<DynamicLightingLayerProps> = React.m
                 {!isRunMode && isSelected && (
                   <>
                     <Circle
+                      name="wall-action-handle"
                       x={wall.p1.x}
                       y={wall.p1.y}
                       radius={6 / stageScale}
@@ -1242,6 +1250,12 @@ export const DynamicLightingLayer: React.FC<DynamicLightingLayerProps> = React.m
                       stroke="#ec4899"
                       strokeWidth={2 / stageScale}
                       draggable={true}
+                      onMouseDown={(e) => {
+                        e.cancelBubble = true;
+                      }}
+                      onTouchStart={(e) => {
+                        e.cancelBubble = true;
+                      }}
                       onDragMove={(e) => {
                         if (onUpdateWall) {
                           const now = performance.now();
@@ -1263,6 +1277,7 @@ export const DynamicLightingLayer: React.FC<DynamicLightingLayerProps> = React.m
                       }}
                     />
                     <Circle
+                      name="wall-action-handle"
                       x={wall.p2.x}
                       y={wall.p2.y}
                       radius={6 / stageScale}
@@ -1270,6 +1285,12 @@ export const DynamicLightingLayer: React.FC<DynamicLightingLayerProps> = React.m
                       stroke="#ec4899"
                       strokeWidth={2 / stageScale}
                       draggable={true}
+                      onMouseDown={(e) => {
+                        e.cancelBubble = true;
+                      }}
+                      onTouchStart={(e) => {
+                        e.cancelBubble = true;
+                      }}
                       onDragMove={(e) => {
                         if (onUpdateWall) {
                           const now = performance.now();
@@ -1292,10 +1313,19 @@ export const DynamicLightingLayer: React.FC<DynamicLightingLayerProps> = React.m
                     />
                     {/* Midpoint Delete Handle for Door */}
                     <Group
+                      name="wall-action-handle"
                       x={midX}
                       y={midY - (22 / stageScale)}
+                      onMouseDown={(e) => {
+                        e.cancelBubble = true;
+                      }}
+                      onTouchStart={(e) => {
+                        e.cancelBubble = true;
+                      }}
                       onClick={(e) => {
                         e.cancelBubble = true;
+                        const container = e.target.getStage()?.container();
+                        if (container) container.style.cursor = 'default';
                         onDeleteWall?.(wall.id);
                       }}
                       onTap={(e) => {
@@ -1428,6 +1458,7 @@ export const DynamicLightingLayer: React.FC<DynamicLightingLayerProps> = React.m
               {isSelected && (
                 <>
                   <Circle
+                    name="wall-action-handle"
                     x={wall.p1.x}
                     y={wall.p1.y}
                     radius={6 / stageScale}
@@ -1435,6 +1466,12 @@ export const DynamicLightingLayer: React.FC<DynamicLightingLayerProps> = React.m
                     stroke="#ec4899"
                     strokeWidth={2 / stageScale}
                     draggable={true}
+                    onMouseDown={(e) => {
+                      e.cancelBubble = true;
+                    }}
+                    onTouchStart={(e) => {
+                      e.cancelBubble = true;
+                    }}
                     onDragMove={(e) => {
                       if (onUpdateWall) {
                         const now = performance.now();
@@ -1456,6 +1493,7 @@ export const DynamicLightingLayer: React.FC<DynamicLightingLayerProps> = React.m
                     }}
                   />
                   <Circle
+                    name="wall-action-handle"
                     x={wall.p2.x}
                     y={wall.p2.y}
                     radius={6 / stageScale}
@@ -1463,6 +1501,12 @@ export const DynamicLightingLayer: React.FC<DynamicLightingLayerProps> = React.m
                     stroke="#ec4899"
                     strokeWidth={2 / stageScale}
                     draggable={true}
+                    onMouseDown={(e) => {
+                      e.cancelBubble = true;
+                    }}
+                    onTouchStart={(e) => {
+                      e.cancelBubble = true;
+                    }}
                     onDragMove={(e) => {
                       if (onUpdateWall) {
                         const now = performance.now();
@@ -1485,10 +1529,19 @@ export const DynamicLightingLayer: React.FC<DynamicLightingLayerProps> = React.m
                   />
                   {/* Midpoint Action Handles for Selected Wall */}
                   <Group
+                    name="wall-action-handle"
                     x={onSplitWall ? wallMidX - 13 / stageScale : wallMidX}
                     y={wallMidY}
+                    onMouseDown={(e) => {
+                      e.cancelBubble = true;
+                    }}
+                    onTouchStart={(e) => {
+                      e.cancelBubble = true;
+                    }}
                     onClick={(e) => {
                       e.cancelBubble = true;
+                      const container = e.target.getStage()?.container();
+                      if (container) container.style.cursor = 'default';
                       onDeleteWall?.(wall.id);
                     }}
                     onTap={(e) => {
@@ -1529,8 +1582,15 @@ export const DynamicLightingLayer: React.FC<DynamicLightingLayerProps> = React.m
                   {/* Midpoint Split Handle */}
                   {onSplitWall && (
                     <Group
+                      name="wall-action-handle"
                       x={wallMidX + 13 / stageScale}
                       y={wallMidY}
+                      onMouseDown={(e) => {
+                        e.cancelBubble = true;
+                      }}
+                      onTouchStart={(e) => {
+                        e.cancelBubble = true;
+                      }}
                       onClick={(e) => {
                         e.cancelBubble = true;
                         onSplitWall(wall.id);
@@ -1578,18 +1638,20 @@ export const DynamicLightingLayer: React.FC<DynamicLightingLayerProps> = React.m
 
         {/* Wall Drawing In-Progress Preview (Creator Mode Only) */}
         {campaignMode === 'creator' && tool === 'wall' && wallDrawStart && (
-            <Group>
+            <Group listening={false}>
               <Line
                 points={[wallDrawStart.x, wallDrawStart.y, snappedMousePos.x, snappedMousePos.y]}
                 stroke="#ec4899"
                 strokeWidth={3 / stageScale}
                 dash={[6 / stageScale, 4 / stageScale]}
+                listening={false}
               />
               <Circle
                 x={wallDrawStart.x}
                 y={wallDrawStart.y}
                 radius={5 / stageScale}
                 fill="#ec4899"
+                listening={false}
               />
               <Circle
                 x={snappedMousePos.x}
@@ -1598,6 +1660,7 @@ export const DynamicLightingLayer: React.FC<DynamicLightingLayerProps> = React.m
                 fill="#10b981"
                 stroke="#ffffff"
                 strokeWidth={1.5 / stageScale}
+                listening={false}
               />
             </Group>
           )}
@@ -1610,6 +1673,7 @@ export const DynamicLightingLayer: React.FC<DynamicLightingLayerProps> = React.m
               radius={4 / stageScale}
               fill="#3b82f6"
               opacity={0.8}
+              listening={false}
             />
           )}
         </Layer>
