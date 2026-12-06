@@ -475,6 +475,113 @@ export const NAUTILOID_SHADER_PRESET: MapShaderPreset = {
   ],
 };
 
+export const OSMORTON_FOUR_DECKS_SHADER_PRESET: MapShaderPreset = {
+  id: 'osmorton-four-decks',
+  name: 'The Osmorton — Ocean & Lanterns (Subtle WebGL2)',
+  spores: false,
+  globalWater: true,
+  features: [
+    {
+      id: 'osm-lantern-hold',
+      label: 'Hold Oil Lantern',
+      type: 'pulse_glow',
+      enabled: true,
+      x: 25.5,
+      y: 22.0,
+      radius: 3.2,
+      aspect: 1.0,
+      color: '#f59e0b',
+      intensity: 0.95,
+      speed: 0.9,
+      opacity: 0.72,
+    },
+    {
+      id: 'osm-lantern-mess',
+      label: 'Mess Hall Lantern',
+      type: 'pulse_glow',
+      enabled: true,
+      x: 72.5,
+      y: 20.5,
+      radius: 3.6,
+      aspect: 1.0,
+      color: '#fbbf24',
+      intensity: 1.05,
+      speed: 0.85,
+      opacity: 0.78,
+    },
+    {
+      id: 'osm-lantern-lower-aft',
+      label: 'Lower Hall Lantern',
+      type: 'pulse_glow',
+      enabled: true,
+      x: 58.8,
+      y: 40.5,
+      radius: 3.2,
+      aspect: 1.0,
+      color: '#f59e0b',
+      intensity: 0.9,
+      speed: 0.85,
+      opacity: 0.72,
+    },
+    {
+      id: 'osm-lantern-main-port',
+      label: 'Main Deck Port Lantern',
+      type: 'pulse_glow',
+      enabled: true,
+      x: 24.5,
+      y: 55.5,
+      radius: 3.6,
+      aspect: 1.0,
+      color: '#fbbf24',
+      intensity: 1.0,
+      speed: 0.9,
+      opacity: 0.75,
+    },
+    {
+      id: 'osm-lantern-main-stbd',
+      label: 'Main Deck Starboard Lantern',
+      type: 'pulse_glow',
+      enabled: true,
+      x: 24.5,
+      y: 81.2,
+      radius: 3.6,
+      aspect: 1.0,
+      color: '#fbbf24',
+      intensity: 1.0,
+      speed: 0.9,
+      opacity: 0.75,
+    },
+    {
+      id: 'osm-lantern-helm',
+      label: 'Quarterdeck Stern Lantern',
+      type: 'pulse_glow',
+      enabled: true,
+      x: 54.5,
+      y: 76.5,
+      radius: 3.6,
+      aspect: 1.0,
+      color: '#fbbf24',
+      intensity: 1.05,
+      speed: 0.85,
+      opacity: 0.78,
+    },
+    {
+      id: 'osm-main-cloud-sheen',
+      label: 'Open Deck Sea Cloud Drift',
+      type: 'cloud_sheen',
+      enabled: true,
+      x: 23.0,
+      y: 68.5,
+      radius: 14.0,
+      aspect: 1.45,
+      color: '#bae6fd',
+      intensity: 0.65,
+      speed: 0.4,
+      opacity: 0.45,
+    },
+  ],
+};
+
 export function isCoastalKeepSceneTitle(title?: string | null): boolean {
   if (!title) return false;
   return /coastal\s*keep|three\s*moons.*(vault|keep|upper|tower)/i.test(title);
@@ -512,6 +619,9 @@ export function getMapShaderPreset(
     }
     if (/nautiloid/i.test(url)) {
       return NAUTILOID_SHADER_PRESET;
+    }
+    if (url.includes('osmorton_four_decks.jpg')) {
+      return OSMORTON_FOUR_DECKS_SHADER_PRESET;
     }
   }
 
