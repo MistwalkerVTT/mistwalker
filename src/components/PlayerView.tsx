@@ -2914,6 +2914,7 @@ export default function PlayerView() {
     addOrUpdateHandout,
     deleteHandout,
     presentHandoutToTable,
+    markHandoutViewed,
     dismissPresentation: dismissHandoutPresentation,
     submitRiddleGuess,
     addOrUpdateQuest,
@@ -2922,7 +2923,8 @@ export default function PlayerView() {
     deleteJournalEntry,
     handleRemoteSync: handleRemoteHandoutsSync,
     handleRemotePresent: handleRemoteHandoutPresent,
-    handleRemoteRiddleGuess: handleRemoteHandoutRiddleGuess
+    handleRemoteRiddleGuess: handleRemoteHandoutRiddleGuess,
+    handleRemoteHandoutViewed
   } = useHandoutsJournalSystem({
     role: 'player',
     currentCharacterName: handoutCharacterIdentity,
@@ -3150,6 +3152,12 @@ export default function PlayerView() {
     socket.on('HANDOUT_RIDDLE_GUESS', (payload) => {
       if (payload?.handoutId && payload?.guess) {
         handleRemoteHandoutRiddleGuess(payload);
+      }
+    });
+
+    socket.on('HANDOUT_VIEWED', (payload) => {
+      if (payload?.handoutId && payload?.characterName) {
+        handleRemoteHandoutViewed(payload);
       }
     });
 
@@ -11395,6 +11403,7 @@ export default function PlayerView() {
         onSaveHandout={addOrUpdateHandout}
         onDeleteHandout={deleteHandout}
         onPresentHandout={presentHandoutToTable}
+        onMarkHandoutViewed={markHandoutViewed}
         onSaveQuest={addOrUpdateQuest}
         onDeleteQuest={deleteQuest}
         onSaveJournalEntry={addOrUpdateJournalEntry}

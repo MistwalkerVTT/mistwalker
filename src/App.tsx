@@ -2130,6 +2130,7 @@ export default function App() {
     addOrUpdateHandout,
     deleteHandout,
     presentHandoutToTable,
+    revokeHandoutAccess,
     dismissPresentation: dismissHandoutPresentation,
     submitRiddleGuess,
     addOrUpdateQuest,
@@ -2139,7 +2140,8 @@ export default function App() {
     emitFullSync: emitFullHandoutsSync,
     handleRemoteSync: handleRemoteHandoutsSync,
     handleRemotePresent: handleRemoteHandoutPresent,
-    handleRemoteRiddleGuess: handleRemoteHandoutRiddleGuess
+    handleRemoteRiddleGuess: handleRemoteHandoutRiddleGuess,
+    handleRemoteHandoutViewed
   } = useHandoutsJournalSystem({
     role: 'dm',
     currentCharacterName: 'Dungeon Master',
@@ -3005,6 +3007,12 @@ export default function App() {
     socket.on('HANDOUT_RIDDLE_GUESS', (payload) => {
       if (payload?.handoutId && payload?.guess) {
         handleRemoteHandoutRiddleGuess(payload);
+      }
+    });
+
+    socket.on('HANDOUT_VIEWED', (payload) => {
+      if (payload?.handoutId && payload?.characterName) {
+        handleRemoteHandoutViewed(payload);
       }
     });
 
@@ -13990,6 +13998,7 @@ export default function App() {
         chapterHandouts={activeChapterHandouts.length > 0 ? activeChapterHandouts : partyHandouts}
         recipientOptions={handoutRecipientOptions}
         onPresentHandout={presentHandoutToTable}
+        onRevokeHandout={revokeHandoutAccess}
         onSpawnMonsterToken={handleSpawnMonsterToken}
         initialTab={drawerInitialTab}
         activeSceneTitle={activeSceneInfo?.sceneTitle}
@@ -14372,6 +14381,7 @@ export default function App() {
         onSaveHandout={addOrUpdateHandout}
         onDeleteHandout={deleteHandout}
         onPresentHandout={presentHandoutToTable}
+        onRevokeHandout={revokeHandoutAccess}
         onSaveQuest={addOrUpdateQuest}
         onDeleteQuest={deleteQuest}
         onSaveJournalEntry={addOrUpdateJournalEntry}
@@ -14387,6 +14397,7 @@ export default function App() {
         recipientOptions={handoutRecipientOptions}
         onDismiss={() => presentHandoutToTable(null)}
         onPresentToPlayers={presentHandoutToTable}
+        onRevokeHandout={revokeHandoutAccess}
         onUpdateHandout={addOrUpdateHandout}
         onUpdatePresentation={(patch) => {
           if (!activeHandoutPresentation) return;

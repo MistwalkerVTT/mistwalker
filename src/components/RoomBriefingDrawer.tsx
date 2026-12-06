@@ -106,6 +106,7 @@ export interface RoomBriefingDrawerProps {
     targetCharacterNames?: string[],
     options?: { silent?: boolean }
   ) => void;
+  onRevokeHandout?: (item: HandoutItem) => void;
 }
 
 export const RoomBriefingDrawer: React.FC<RoomBriefingDrawerProps> = ({
@@ -132,7 +133,8 @@ export const RoomBriefingDrawer: React.FC<RoomBriefingDrawerProps> = ({
   onRedrawPolygon,
   chapterHandouts = [],
   recipientOptions = [],
-  onPresentHandout
+  onPresentHandout,
+  onRevokeHandout
 }) => {
   const [activeRoom, setActiveRoom] = useState<RoomAnnotation | null>(room);
   const [deliveringRoomHandout, setDeliveringRoomHandout] = useState<HandoutItem | null>(null);
@@ -2716,6 +2718,7 @@ export const RoomBriefingDrawer: React.FC<RoomBriefingDrawerProps> = ({
           recipientOptions={recipientOptions}
           onClose={() => setDeliveringRoomHandout(null)}
           onDeliver={(h, targets, opts) => onPresentHandout(h, targets, opts)}
+          onRevoke={onRevokeHandout}
         />
       )}
     </div>

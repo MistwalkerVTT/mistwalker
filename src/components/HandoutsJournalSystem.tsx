@@ -320,6 +320,12 @@ export function useHandoutsJournalSystem(options: {
       setInspectedHandout(presentation.handout);
       setHasUnreadUpdate(true);
       playHandoutSound('reveal');
+      if (role === 'player' && latestCharNameRef.current && socketRef.current?.connected) {
+        socketRef.current.emit('HANDOUT_VIEWED', {
+          handoutId: presentation.handout.id,
+          characterName: latestCharNameRef.current
+        });
+      }
       const targets =
         presentation.targetCharacterNames && presentation.targetCharacterNames.length > 0
           ? presentation.targetCharacterNames
@@ -331,7 +337,59 @@ export function useHandoutsJournalSystem(options: {
           : `📜 Handout Revealed: "${presentation.handout.title}"`
       );
     },
-    [role]
+    [role, socketRef]
+  );
+
+  const handleRemoteHandoutViewed = useCallback(
+    (data: { handoutId: string; characterName: string }) => {
+      const handoutId = data?.handoutId;
+      const charName = (data?.characterName || '').trim();
+      if (!handoutId || !charName) return;
+      const normChar = normalizeRecipientName(charName);
+      setState((prev) => {
+        let changed = false;
+        const nextHandouts = prev.handouts.map((h) => {
+          if (h.id !== handoutId) return h;
+          const existing = h.viewedByCharacterNames || [];
+          if (existing.some((n) => normalizeRecipientName(n) === normChar)) return h;
+          changed = true;
+          return {
+            ...h,
+            viewedByCharacterNames: [...existing, charName]
+          };
+        });
+        if (!changed) return prev;
+        if (role === 'dm') {
+          onPersistHandouts?.(nextHandouts);
+        }
+        return { ...prev, handouts: nextHandouts };
+      });
+      setInspectedHandout((prev) => {
+        if (!prev || prev.id !== handoutId) return prev;
+        const existing = prev.viewedByCharacterNames || [];
+        if (existing.some((n) => normalizeRecipientName(n) === normChar)) return prev;
+        return { ...prev, viewedByCharacterNames: [...existing, charName] };
+      });
+    },
+    [role, onPersistHandouts]
+  );
+
+  const markHandoutViewed = useCallback(
+    (handoutId: string) => {
+      if (role !== 'player') return;
+      const charName = (latestCharNameRef.current || '').trim();
+      if (!handoutId || !charName) return;
+      const normChar = normalizeRecipientName(charName);
+      const current = stateRef.current.handouts.find((h) => h.id === handoutId);
+      if (current?.viewedByCharacterNames?.some((n) => normalizeRecipientName(n) === normChar)) {
+        return;
+      }
+      if (socketRef.current?.connected) {
+        socketRef.current.emit('HANDOUT_VIEWED', { handoutId, characterName: charName });
+      }
+      handleRemoteHandoutViewed({ handoutId, characterName: charName });
+    },
+    [role, socketRef, handleRemoteHandoutViewed]
   );
 
   const handleRemoteRiddleGuess = useCallback(
@@ -389,6 +447,51 @@ export function useHandoutsJournalSystem(options: {
       setInspectedHandout((prev) => (prev && prev.id === id ? null : prev));
     },
     [emitSync, onPersistHandouts]
+  );
+
+  const revokeHandoutAccess = useCallback(
+    (handoutOrId: HandoutItem | string) => {
+      const handout =
+        typeof handoutOrId === 'string'
+          ? stateRef.current.handouts.find((h) => h.id === handoutOrId) || null
+          : handoutOrId;
+      if (!handout) return;
+
+      const updatedHandout: HandoutItem = {
+        ...handout,
+        isSharedWithParty: false,
+        visibleToCharacterNames: undefined,
+        updatedAt: Date.now()
+      };
+      const isCurrentlyPresented =
+        stateRef.current.activePresentation?.handout?.id === updatedHandout.id ||
+        stateRef.current.activePresentation?.handoutId === updatedHandout.id;
+
+      setState((prev) => {
+        const nextHandouts = prev.handouts.map((h) =>
+          h.id === updatedHandout.id ? updatedHandout : h
+        );
+        emitSync({
+          handouts: nextHandouts,
+          ...(isCurrentlyPresented ? { activePresentation: null } : {})
+        });
+        onPersistHandouts?.(nextHandouts);
+        return {
+          ...prev,
+          handouts: nextHandouts,
+          activePresentation: isCurrentlyPresented ? null : prev.activePresentation
+        };
+      });
+
+      if (isCurrentlyPresented && socketRef.current?.connected) {
+        socketRef.current.emit('HANDOUT_PRESENT', null);
+      }
+      setInspectedHandout((prev) => (prev && prev.id === updatedHandout.id ? updatedHandout : prev));
+      toast.info(`Revoked access to "${handout.title}"`, {
+        description: 'Returned to DM Private and hidden from players'
+      });
+    },
+    [emitSync, onPersistHandouts, socketRef]
   );
 
   const dismissActivePresentation = useCallback(() => {
@@ -588,6 +691,8 @@ export function useHandoutsJournalSystem(options: {
     deleteHandout,
     presentHandoutToPlayers,
     presentHandoutToTable: presentHandoutToPlayers,
+    revokeHandoutAccess,
+    markHandoutViewed,
     dismissActivePresentation,
     dismissPresentation: dismissActivePresentation,
     submitRiddleGuess,
@@ -599,7 +704,8 @@ export function useHandoutsJournalSystem(options: {
     emitFullSync,
     handleRemoteSync,
     handleRemotePresent,
-    handleRemoteRiddleGuess
+    handleRemoteRiddleGuess,
+    handleRemoteHandoutViewed
   };
 }
 
@@ -662,7 +768,8 @@ export const HandoutDeliveryDialog: React.FC<{
     targetCharacterNames?: string[],
     options?: { silent?: boolean }
   ) => void;
-}> = ({ handout, recipientOptions, onClose, onDeliver }) => {
+  onRevoke?: (handout: HandoutItem) => void;
+}> = ({ handout, recipientOptions, onClose, onDeliver, onRevoke }) => {
   const [audienceMode, setAudienceMode] = useState<'all' | 'selected'>('all');
   const [selectedNames, setSelectedNames] = useState<string[]>([]);
   const [customNameInput, setCustomNameInput] = useState('');
@@ -798,6 +905,16 @@ export const HandoutDeliveryDialog: React.FC<{
             </button>
           </div>
 
+          {/* Read Receipts Summary (if players have viewed this handout) */}
+          {handout.viewedByCharacterNames && handout.viewedByCharacterNames.length > 0 && (
+            <div className="px-3 py-2 rounded-xl bg-emerald-950/30 border border-emerald-500/30 flex items-center gap-2 text-[11px] font-mono text-emerald-300">
+              <Eye className="w-3.5 h-3.5 shrink-0 text-emerald-400" />
+              <span className="truncate">
+                <strong>Seen by:</strong> {handout.viewedByCharacterNames.join(', ')}
+              </span>
+            </div>
+          )}
+
           {/* Individual Player Checklist */}
           {audienceMode === 'selected' && (
             <div className="space-y-2.5">
@@ -832,6 +949,9 @@ export const HandoutDeliveryDialog: React.FC<{
                     const isChecked = selectedNames.some(
                       (n) => normalizeRecipientName(n) === normalizeRecipientName(recipient.name)
                     );
+                    const hasViewed = (handout.viewedByCharacterNames || []).some(
+                      (n) => normalizeRecipientName(n) === normalizeRecipientName(recipient.name)
+                    );
                     return (
                       <button
                         key={recipient.name}
@@ -861,6 +981,14 @@ export const HandoutDeliveryDialog: React.FC<{
                               {recipient.isOnMap && (
                                 <span className="px-1.5 py-0.2 rounded-full text-[9px] font-mono bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
                                   On Map
+                                </span>
+                              )}
+                              {hasViewed && (
+                                <span
+                                  className="px-1.5 py-0.2 rounded-full text-[9px] font-mono bg-sky-500/20 text-sky-300 border border-sky-500/40"
+                                  title={`${recipient.name} has opened this handout`}
+                                >
+                                  ✓ Seen
                                 </span>
                               )}
                             </div>
@@ -912,41 +1040,58 @@ export const HandoutDeliveryDialog: React.FC<{
         </div>
 
         {/* Footer Actions */}
-        <div className="px-5 py-3.5 bg-zinc-900/80 border-t border-zinc-800 flex items-center justify-between gap-2">
-          <button
-            type="button"
-            disabled={!canDeliver}
-            onClick={() => {
-              onDeliver(handout, effectiveTargets, { silent: true });
-              onClose();
-            }}
-            className="px-3 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 disabled:opacity-40 disabled:cursor-not-allowed text-zinc-200 text-xs font-mono font-bold border border-zinc-700 cursor-pointer flex items-center gap-1.5"
-            title="Unlock in recipients' Handouts Journal without popping up a fullscreen modal"
-          >
-            <Eye className="w-3.5 h-3.5 text-emerald-400" />
-            <span>Journal Only</span>
-          </button>
+        <div className="px-5 py-3.5 bg-zinc-900/80 border-t border-zinc-800 space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <button
+              type="button"
+              disabled={!canDeliver}
+              onClick={() => {
+                onDeliver(handout, effectiveTargets, { silent: true });
+                onClose();
+              }}
+              className="px-3 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 disabled:opacity-40 disabled:cursor-not-allowed text-zinc-200 text-xs font-mono font-bold border border-zinc-700 cursor-pointer flex items-center gap-1.5"
+              title="Unlock in recipients' Handouts Journal without popping up a fullscreen modal"
+            >
+              <Eye className="w-3.5 h-3.5 text-emerald-400" />
+              <span>Journal Only</span>
+            </button>
 
-          <button
-            type="button"
-            disabled={!canDeliver}
-            onClick={() => {
-              onDeliver(handout, effectiveTargets, { silent: false });
-              onClose();
-            }}
-            className={`px-4 py-2 rounded-xl disabled:opacity-40 disabled:cursor-not-allowed font-mono font-bold text-xs flex items-center gap-1.5 shadow-lg cursor-pointer ${
-              audienceMode === 'selected'
-                ? 'bg-indigo-500 hover:bg-indigo-400 text-white'
-                : 'bg-amber-500 hover:bg-amber-400 text-zinc-950'
-            }`}
-          >
-            <Send className="w-3.5 h-3.5" />
-            <span>
-              {audienceMode === 'all'
-                ? 'Deliver to All Players'
-                : `Deliver to ${selectedNames.length} Player${selectedNames.length === 1 ? '' : 's'}`}
-            </span>
-          </button>
+            <button
+              type="button"
+              disabled={!canDeliver}
+              onClick={() => {
+                onDeliver(handout, effectiveTargets, { silent: false });
+                onClose();
+              }}
+              className={`px-4 py-2 rounded-xl disabled:opacity-40 disabled:cursor-not-allowed font-mono font-bold text-xs flex items-center gap-1.5 shadow-lg cursor-pointer ${
+                audienceMode === 'selected'
+                  ? 'bg-indigo-500 hover:bg-indigo-400 text-white'
+                  : 'bg-amber-500 hover:bg-amber-400 text-zinc-950'
+              }`}
+            >
+              <Send className="w-3.5 h-3.5" />
+              <span>
+                {audienceMode === 'all'
+                  ? 'Deliver to All Players'
+                  : `Deliver to ${selectedNames.length} Player${selectedNames.length === 1 ? '' : 's'}`}
+              </span>
+            </button>
+          </div>
+
+          {handout.isSharedWithParty && onRevoke && (
+            <button
+              type="button"
+              onClick={() => {
+                onRevoke(handout);
+                onClose();
+              }}
+              className="w-full py-1.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/30 text-[11px] font-mono font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+              title="Pull this handout back to DM Private and hide it from all players"
+            >
+              <EyeOff className="w-3.5 h-3.5" />
+              <span>Revoke Access (Return to DM Private)</span>
+            </button>
+          )}
         </div>
       </div>
     </div>
@@ -971,6 +1116,7 @@ export const HandoutSpotlightModal: React.FC<{
     targetCharacterNames?: string[],
     options?: { silent?: boolean }
   ) => void;
+  onRevokeHandout?: (handout: HandoutItem) => void;
   onUpdateHandout?: (updated: HandoutItem) => void;
   onSubmitRiddleGuess?: (handout: HandoutItem, guess: string) => boolean;
   onNarrateText?: (text: string) => void;
@@ -983,6 +1129,7 @@ export const HandoutSpotlightModal: React.FC<{
   onClose: directOnClose,
   onDismiss,
   onPresentToPlayers,
+  onRevokeHandout,
   onUpdateHandout,
   onSubmitRiddleGuess,
   onNarrateText
@@ -1356,6 +1503,7 @@ export const HandoutSpotlightModal: React.FC<{
           recipientOptions={recipientOptions}
           onClose={() => setShowDeliveryDialog(false)}
           onDeliver={(h, targets, opts) => onPresentToPlayers(h, targets, opts)}
+          onRevoke={onRevokeHandout}
         />
       )}
     </div>
@@ -1389,6 +1537,8 @@ export const HandoutsJournalModal: React.FC<{
     targetCharacterNames?: string[],
     options?: { silent?: boolean }
   ) => void;
+  onRevokeHandout?: (item: HandoutItem) => void;
+  onMarkHandoutViewed?: (handoutId: string) => void;
   onInspectHandout?: (item: HandoutItem) => void;
   onSaveQuest: (quest: SharedQuestItem) => void;
   onDeleteQuest: (id: string) => void;
@@ -1414,6 +1564,8 @@ export const HandoutsJournalModal: React.FC<{
   onSaveHandout,
   onDeleteHandout,
   onPresentHandout,
+  onRevokeHandout,
+  onMarkHandoutViewed,
   onInspectHandout: externalInspectHandout,
   onSaveQuest,
   onDeleteQuest,
@@ -1425,6 +1577,9 @@ export const HandoutsJournalModal: React.FC<{
   const [inspectedHandoutId, setInspectedHandoutId] = useState<string | null>(null);
   const [deliveringHandout, setDeliveringHandout] = useState<HandoutItem | null>(null);
   const onInspectHandout = (item: HandoutItem) => {
+    if (role === 'player') {
+      onMarkHandoutViewed?.(item.id);
+    }
     if (externalInspectHandout) externalInspectHandout(item);
     else setInspectedHandoutId(item.id);
   };
@@ -1829,6 +1984,18 @@ export const HandoutsJournalModal: React.FC<{
                                   Room {item.roomNumbers.join(', ')}
                                 </span>
                               )}
+                              {role === 'dm' &&
+                                item.isSharedWithParty &&
+                                item.viewedByCharacterNames &&
+                                item.viewedByCharacterNames.length > 0 && (
+                                  <span
+                                    className="px-2 py-0.5 rounded-lg text-[10px] font-mono font-bold bg-sky-500/15 text-sky-300 border border-sky-500/35 flex items-center gap-1"
+                                    title={`Seen by: ${item.viewedByCharacterNames.join(', ')}`}
+                                  >
+                                    <Eye className="w-3 h-3" />
+                                    Seen ({item.viewedByCharacterNames.length})
+                                  </span>
+                                )}
                             </div>
 
                             {role === 'dm' && (
@@ -2608,6 +2775,7 @@ export const HandoutsJournalModal: React.FC<{
               ? (h, targets, opts) => onPresentHandout?.(h, targets, opts)
               : undefined
           }
+          onRevokeHandout={role === 'dm' ? onRevokeHandout : undefined}
           onSubmitRiddleGuess={onSubmitRiddleGuess}
         />
       )}
@@ -2618,6 +2786,7 @@ export const HandoutsJournalModal: React.FC<{
           recipientOptions={resolvedRecipientOptions}
           onClose={() => setDeliveringHandout(null)}
           onDeliver={(h, targets, opts) => onPresentHandout(h, targets, opts)}
+          onRevoke={onRevokeHandout}
         />
       )}
     </div>

@@ -40,6 +40,7 @@ export interface HandoutItem {
   // Visibility & targeting
   isSharedWithParty: boolean;
   visibleToCharacterNames?: string[]; // Empty or undefined = all players when shared/presented
+  viewedByCharacterNames?: string[]; // Read receipts: characters who have opened/viewed this handout
   // Secret DM notes (never sent/rendered to players)
   dmSecretNotes?: string;
   dcCheck?: {

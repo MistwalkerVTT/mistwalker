@@ -980,6 +980,12 @@ async function startServer() {
       }
     });
 
+    socket.on("HANDOUT_VIEWED", (viewData: any) => {
+      if (viewData?.handoutId && viewData?.characterName) {
+        socket.broadcast.emit("HANDOUT_VIEWED", viewData);
+      }
+    });
+
     socket.on("AUDIO_MIXER_SYNC", (mixerState: any) => {
       if (mixerState) {
         socket.broadcast.emit("AUDIO_MIXER_SYNC", mixerState);
