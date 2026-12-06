@@ -14097,7 +14097,7 @@ export default function App() {
       {/* Zone Details Side Panel (Interactivity, Lore, Read-Aloud & PDF Linkage) */}
       <ZoneDetailsSidePanel
         isOpen={isZoneSidePanelOpen && !isRoomDrawerOpen}
-        zone={selectedZoneForSidePanel}
+        zone={selectedZoneForSidePanel ? (roomAnnotations.find(a => a.id === selectedZoneForSidePanel.id) || selectedZoneForSidePanel) : null}
         onClose={() => {
           setIsZoneSidePanelOpen(false);
           setSelectedZoneForSidePanel(null);
