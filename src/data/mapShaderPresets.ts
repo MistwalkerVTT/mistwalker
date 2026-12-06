@@ -475,112 +475,90 @@ export const NAUTILOID_SHADER_PRESET: MapShaderPreset = {
   ],
 };
 
-export const OSMORTON_FOUR_DECKS_SHADER_PRESET: MapShaderPreset = {
-  id: 'osmorton-four-decks',
-  name: 'The Osmorton — Ocean & Lanterns (Subtle WebGL2)',
+export const OSMORTON_ACT0_OPENER_SHADER_PRESET: MapShaderPreset = {
+  id: 'osmorton-act0-opener',
+  name: 'Act 0 — The Osmorton at Sea (WebGL2)',
   spores: false,
   globalWater: true,
   features: [
-    {
-      id: 'osm-lantern-hold',
-      label: 'Hold Oil Lantern',
-      type: 'pulse_glow',
-      enabled: true,
-      x: 25.5,
-      y: 22.0,
-      radius: 3.2,
-      aspect: 1.0,
-      color: '#f59e0b',
-      intensity: 0.95,
-      speed: 0.9,
-      opacity: 0.72,
-    },
-    {
-      id: 'osm-lantern-mess',
-      label: 'Mess Hall Lantern',
-      type: 'pulse_glow',
-      enabled: true,
-      x: 72.5,
-      y: 20.5,
-      radius: 3.6,
-      aspect: 1.0,
-      color: '#fbbf24',
-      intensity: 1.05,
-      speed: 0.85,
-      opacity: 0.78,
-    },
-    {
-      id: 'osm-lantern-lower-aft',
-      label: 'Lower Hall Lantern',
-      type: 'pulse_glow',
-      enabled: true,
-      x: 58.8,
-      y: 40.5,
-      radius: 3.2,
-      aspect: 1.0,
-      color: '#f59e0b',
-      intensity: 0.9,
-      speed: 0.85,
-      opacity: 0.72,
-    },
-    {
-      id: 'osm-lantern-main-port',
-      label: 'Main Deck Port Lantern',
-      type: 'pulse_glow',
-      enabled: true,
-      x: 24.5,
-      y: 55.5,
-      radius: 3.6,
-      aspect: 1.0,
-      color: '#fbbf24',
-      intensity: 1.0,
-      speed: 0.9,
-      opacity: 0.75,
-    },
-    {
-      id: 'osm-lantern-main-stbd',
-      label: 'Main Deck Starboard Lantern',
-      type: 'pulse_glow',
-      enabled: true,
-      x: 24.5,
-      y: 81.2,
-      radius: 3.6,
-      aspect: 1.0,
-      color: '#fbbf24',
-      intensity: 1.0,
-      speed: 0.9,
-      opacity: 0.75,
-    },
-    {
-      id: 'osm-lantern-helm',
-      label: 'Quarterdeck Stern Lantern',
-      type: 'pulse_glow',
-      enabled: true,
-      x: 54.5,
-      y: 76.5,
-      radius: 3.6,
-      aspect: 1.0,
-      color: '#fbbf24',
-      intensity: 1.05,
-      speed: 0.85,
-      opacity: 0.78,
-    },
-    {
-      id: 'osm-main-cloud-sheen',
-      label: 'Open Deck Sea Cloud Drift',
-      type: 'cloud_sheen',
-      enabled: true,
-      x: 23.0,
-      y: 68.5,
-      radius: 14.0,
-      aspect: 1.45,
-      color: '#bae6fd',
-      intensity: 0.65,
-      speed: 0.4,
-      opacity: 0.45,
-    },
+    { id: 'a0-deck-lanterns', label: 'Ship Cabin Lanterns', type: 'pulse_glow', enabled: true, x: 48.0, y: 54.0, radius: 10.0, aspect: 1.6, color: '#fbbf24', intensity: 1.05, speed: 0.85, opacity: 0.78 },
+    { id: 'a0-black-oil-slick', label: 'Black Oil Slick Ahead', type: 'shimmer', enabled: true, x: 72.0, y: 76.0, radius: 14.0, aspect: 1.8, color: '#0f766e', intensity: 0.95, speed: 0.65, opacity: 0.75 },
+    { id: 'a0-storm-clouds', label: 'Brooding Storm Clouds', type: 'cloud_sheen', enabled: true, x: 50.0, y: 22.0, radius: 28.0, aspect: 2.0, color: '#94a3b8', intensity: 0.7, speed: 0.38, opacity: 0.52 },
   ],
 };
+
+export const OSMORTON_ACT1_VOYAGE_SHADER_PRESET: MapShaderPreset = {
+  id: 'osmorton-act1-voyage',
+  name: 'Act I — Fair Skies & Whale Spray (WebGL2)',
+  spores: false,
+  globalWater: true,
+  features: [
+    { id: 'a1-sunlit-breeze', label: 'Sunlit Main Deck Breeze', type: 'cloud_sheen', enabled: true, x: 23.0, y: 68.5, radius: 15.0, aspect: 1.5, color: '#bae6fd', intensity: 0.72, speed: 0.45, opacity: 0.5 },
+    { id: 'a1-whale-spray', label: 'Whale Breach Ocean Spray', type: 'shimmer', enabled: true, x: 24.0, y: 49.0, radius: 7.0, aspect: 1.6, color: '#7dd3fc', intensity: 0.9, speed: 0.9, opacity: 0.7 },
+    { id: 'a1-compass-glint', label: 'Brass Compass Sunlight Glint', type: 'glint', enabled: true, x: 6.8, y: 8.5, radius: 2.5, aspect: 1.0, color: '#fef08a', intensity: 1.0, speed: 0.7, opacity: 0.85 },
+    { id: 'a1-lantern-hold', label: 'Hold Oil Lantern', type: 'pulse_glow', enabled: true, x: 25.5, y: 22.0, radius: 3.0, aspect: 1.0, color: '#f59e0b', intensity: 0.8, speed: 0.75, opacity: 0.65 },
+    { id: 'a1-lantern-mess', label: 'Mess Hall Lantern', type: 'pulse_glow', enabled: true, x: 72.5, y: 20.5, radius: 3.4, aspect: 1.0, color: '#fbbf24', intensity: 0.85, speed: 0.75, opacity: 0.68 },
+  ],
+};
+
+export const OSMORTON_ACT2_SEARCH_SHADER_PRESET: MapShaderPreset = {
+  id: 'osmorton-act2-search',
+  name: 'Act II — Paranoia & Hold Shadows (WebGL2)',
+  spores: false,
+  globalWater: true,
+  features: [
+    { id: 'a2-hall-lantern-fire', label: 'Hallway Lantern (Thomas Fears Fire)', type: 'pulse_glow', enabled: true, x: 58.8, y: 40.5, radius: 4.0, aspect: 1.0, color: '#f97316', intensity: 1.2, speed: 1.35, opacity: 0.85 },
+    { id: 'a2-hold-lantern', label: 'Flickering Hold Lantern', type: 'pulse_glow', enabled: true, x: 25.5, y: 22.0, radius: 3.6, aspect: 1.0, color: '#f59e0b', intensity: 1.1, speed: 1.3, opacity: 0.8 },
+    { id: 'a2-hold-shadows', label: 'Fore Hold Shadows (Gunnar Hidden)', type: 'fog', enabled: true, x: 40.0, y: 31.5, radius: 7.5, aspect: 1.2, color: '#64748b', intensity: 0.75, speed: 0.45, opacity: 0.24 },
+    { id: 'a2-cabinet-glint', label: 'Liquor Cabinet Glass Glint', type: 'glint', enabled: true, x: 69.5, y: 21.0, radius: 2.4, aspect: 1.0, color: '#a3e635', intensity: 0.95, speed: 0.8, opacity: 0.85 },
+    { id: 'a2-lantern-mess', label: 'Mess Hall Lantern', type: 'pulse_glow', enabled: true, x: 72.5, y: 20.5, radius: 3.4, aspect: 1.0, color: '#fbbf24', intensity: 0.95, speed: 1.1, opacity: 0.75 },
+  ],
+};
+
+export const OSMORTON_ACT3_THOMAS_SHADER_PRESET: MapShaderPreset = {
+  id: 'osmorton-act3-thomas',
+  name: 'Act III — Blood Ooze Eruption (WebGL2)',
+  spores: true,
+  globalWater: true,
+  features: [
+    { id: 'a3-blood-ooze-pool', label: 'Infected Blood Ooze Pool (L2)', type: 'pulse_glow', enabled: true, x: 72.5, y: 27.5, radius: 7.5, aspect: 1.4, color: '#dc2626', intensity: 1.25, speed: 1.25, opacity: 0.82 },
+    { id: 'a3-parasite-shimmer', label: 'Thomas Split-Jaw Eruption', type: 'shimmer', enabled: true, x: 72.5, y: 25.0, radius: 4.0, aspect: 1.1, color: '#991b1b', intensity: 1.15, speed: 1.35, opacity: 0.85 },
+    { id: 'a3-lantern-mess', label: 'Agitated Mess Hall Lantern', type: 'pulse_glow', enabled: true, x: 72.5, y: 20.5, radius: 3.6, aspect: 1.0, color: '#f97316', intensity: 1.2, speed: 1.45, opacity: 0.82 },
+    { id: 'a3-lantern-lower-aft', label: 'Lower Hall Lantern', type: 'pulse_glow', enabled: true, x: 58.8, y: 40.5, radius: 3.4, aspect: 1.0, color: '#f59e0b', intensity: 1.0, speed: 1.2, opacity: 0.76 },
+    { id: 'a3-lantern-helm', label: 'Quarterdeck Lantern', type: 'pulse_glow', enabled: true, x: 54.5, y: 76.5, radius: 3.4, aspect: 1.0, color: '#fbbf24', intensity: 0.95, speed: 1.0, opacity: 0.72 },
+  ],
+};
+
+export const OSMORTON_ACT4_SAHUAGIN_SHADER_PRESET: MapShaderPreset = {
+  id: 'osmorton-act4-sahuagin',
+  name: 'Act IV — Storm Night & Oil-Splashed Surf (WebGL2)',
+  spores: false,
+  globalWater: true,
+  features: [
+    { id: 'a4-port-surf', label: 'Port Rail Shark Surf', type: 'water', enabled: true, x: 23.0, y: 51.0, radius: 9.0, aspect: 2.2, color: '#0284c7', intensity: 1.25, speed: 1.5, opacity: 0.85 },
+    { id: 'a4-stbd-surf', label: 'Starboard Rail Shark Surf', type: 'water', enabled: true, x: 23.0, y: 86.0, radius: 9.0, aspect: 2.2, color: '#0284c7', intensity: 1.25, speed: 1.5, opacity: 0.85 },
+    { id: 'a4-oil-shimmer-port', label: 'Infected Black Oil Slick (Port)', type: 'shimmer', enabled: true, x: 22.0, y: 55.5, radius: 5.5, aspect: 1.8, color: '#14b8a6', intensity: 1.0, speed: 1.2, opacity: 0.75 },
+    { id: 'a4-lantern-main-port', label: 'Storm Lantern (Port)', type: 'pulse_glow', enabled: true, x: 24.5, y: 55.5, radius: 4.2, aspect: 1.0, color: '#fbbf24', intensity: 1.25, speed: 1.35, opacity: 0.86 },
+    { id: 'a4-lantern-main-stbd', label: 'Storm Lantern (Starboard)', type: 'pulse_glow', enabled: true, x: 24.5, y: 81.2, radius: 4.2, aspect: 1.0, color: '#fbbf24', intensity: 1.25, speed: 1.35, opacity: 0.86 },
+    { id: 'a4-lantern-helm', label: 'Quarterdeck Storm Lantern', type: 'pulse_glow', enabled: true, x: 54.5, y: 76.5, radius: 4.2, aspect: 1.0, color: '#fbbf24', intensity: 1.2, speed: 1.25, opacity: 0.85 },
+  ],
+};
+
+export const OSMORTON_ACT5_CLIMAX_SHADER_PRESET: MapShaderPreset = {
+  id: 'osmorton-act5-climax',
+  name: 'Act V — Poison Mist & Drustan\'s Last Stand (WebGL2)',
+  spores: true,
+  globalWater: true,
+  features: [
+    { id: 'a5-poison-mess', label: 'Daniella\'s Poison & Tentacle Aura (L2)', type: 'pulse_glow', enabled: true, x: 71.5, y: 26.5, radius: 7.0, aspect: 1.4, color: '#16a34a', intensity: 1.1, speed: 0.95, opacity: 0.72 },
+    { id: 'a5-helm-beacon', label: 'Drustan\'s Last Stand Helm Beacon (Q1)', type: 'pulse_glow', enabled: true, x: 59.5, y: 68.5, radius: 6.0, aspect: 1.1, color: '#fbbf24', intensity: 1.2, speed: 1.0, opacity: 0.82 },
+    { id: 'a5-brig-crimson', label: 'Infected Gunnar Breakout (L4)', type: 'pulse_glow', enabled: true, x: 66.5, y: 40.5, radius: 4.0, aspect: 1.0, color: '#b91c1c', intensity: 1.1, speed: 1.2, opacity: 0.75 },
+    { id: 'a5-deck-fog', label: 'Creeping Sea Fog (Main Deck)', type: 'fog', enabled: true, x: 23.0, y: 68.5, radius: 14.0, aspect: 1.5, color: '#94a3b8', intensity: 0.7, speed: 0.42, opacity: 0.24 },
+    { id: 'a5-quarter-fog', label: 'Creeping Sea Fog (Quarterdeck)', type: 'fog', enabled: true, x: 72.0, y: 68.5, radius: 12.0, aspect: 1.4, color: '#94a3b8', intensity: 0.65, speed: 0.4, opacity: 0.22 },
+  ],
+};
+
+export const OSMORTON_FOUR_DECKS_SHADER_PRESET: MapShaderPreset = OSMORTON_ACT1_VOYAGE_SHADER_PRESET;
 
 export function isCoastalKeepSceneTitle(title?: string | null): boolean {
   if (!title) return false;
@@ -620,8 +598,16 @@ export function getMapShaderPreset(
     if (/nautiloid/i.test(url)) {
       return NAUTILOID_SHADER_PRESET;
     }
+    if (url.includes('osmorton_opener.jpg')) {
+      return OSMORTON_ACT0_OPENER_SHADER_PRESET;
+    }
     if (url.includes('osmorton_four_decks.jpg')) {
-      return OSMORTON_FOUR_DECKS_SHADER_PRESET;
+      const t = activeSceneInfo?.sceneTitle || '';
+      if (/act\s*ii\b|missing\s*gunnar|secret\s*search/i.test(t)) return OSMORTON_ACT2_SEARCH_SHADER_PRESET;
+      if (/act\s*iii\b|thomas\s*exposed|parasitic\s*combat/i.test(t)) return OSMORTON_ACT3_THOMAS_SHADER_PRESET;
+      if (/act\s*iv\b|sahuagin/i.test(t)) return OSMORTON_ACT4_SAHUAGIN_SHADER_PRESET;
+      if (/act\s*v\b|last\s*stand|poison\s*reveal/i.test(t)) return OSMORTON_ACT5_CLIMAX_SHADER_PRESET;
+      return OSMORTON_ACT1_VOYAGE_SHADER_PRESET;
     }
   }
 
