@@ -179,6 +179,8 @@ export function useHandoutsJournalSystem(options: {
     stateRef.current = state;
   }, [state]);
 
+  const deletedHandoutIdsRef = useRef<Set<string>>(new Set());
+
   const latestCharNameRef = useRef(currentCharacterName);
   useEffect(() => {
     latestCharNameRef.current = currentCharacterName;
@@ -189,8 +191,12 @@ export function useHandoutsJournalSystem(options: {
     if (!chapterHandouts || chapterHandouts.length === 0) return;
     setState((prev) => {
       const map = new Map<string, HandoutItem>();
-      prev.handouts.forEach((h) => map.set(h.id, h));
-      chapterHandouts.forEach((h) => map.set(h.id, h));
+      prev.handouts.forEach((h) => {
+        if (!deletedHandoutIdsRef.current.has(h.id)) map.set(h.id, h);
+      });
+      chapterHandouts.forEach((h) => {
+        if (!deletedHandoutIdsRef.current.has(h.id)) map.set(h.id, h);
+      });
       return {
         ...prev,
         handouts: Array.from(map.values())
@@ -438,15 +444,32 @@ export function useHandoutsJournalSystem(options: {
 
   const deleteHandout = useCallback(
     (id: string) => {
-      setState((prev) => {
-        const nextHandouts = prev.handouts.filter((h) => h.id !== id);
-        emitSync({ handouts: nextHandouts });
-        onPersistHandouts?.(nextHandouts);
-        return { ...prev, handouts: nextHandouts };
+      deletedHandoutIdsRef.current.add(id);
+      const removed = stateRef.current.handouts.find((h) => h.id === id);
+      const nextHandouts = stateRef.current.handouts.filter((h) => h.id !== id);
+      const isCurrentlyPresented =
+        stateRef.current.activePresentation?.handout?.id === id ||
+        stateRef.current.activePresentation?.handoutId === id;
+
+      setState((prev) => ({
+        ...prev,
+        handouts: prev.handouts.filter((h) => h.id !== id),
+        activePresentation: isCurrentlyPresented ? null : prev.activePresentation
+      }));
+      emitSync({
+        handouts: nextHandouts,
+        ...(isCurrentlyPresented ? { activePresentation: null } : {})
       });
+      if (isCurrentlyPresented && socketRef.current?.connected) {
+        socketRef.current.emit('HANDOUT_PRESENT', null);
+      }
+      onPersistHandouts?.(nextHandouts);
       setInspectedHandout((prev) => (prev && prev.id === id ? null : prev));
+      if (removed) {
+        toast.success(`Deleted "${removed.title}"`);
+      }
     },
-    [emitSync, onPersistHandouts]
+    [emitSync, onPersistHandouts, socketRef]
   );
 
   const revokeHandoutAccess = useCallback(

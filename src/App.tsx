@@ -2111,8 +2111,23 @@ export default function App() {
   const handlePersistChapterHandouts = useCallback(
     async (handouts: HandoutItem[]) => {
       if (!activeSceneInfo?.campaignId || !activeSceneInfo?.chapterId) return;
+      const targetCampaignId = activeSceneInfo.campaignId;
+      const targetChapterId = activeSceneInfo.chapterId;
+      // Optimistically keep local campaignsList in sync so chapterHandouts never resurrects deleted items
+      setCampaignsList((prev) =>
+        prev.map((camp) =>
+          camp.campaignId !== targetCampaignId
+            ? camp
+            : {
+                ...camp,
+                chapters: camp.chapters.map((ch) =>
+                  ch.chapterId !== targetChapterId ? ch : { ...ch, handouts }
+                )
+              }
+        )
+      );
       try {
-        await saveHandoutsToChapter(activeSceneInfo.campaignId, activeSceneInfo.chapterId, handouts);
+        await saveHandoutsToChapter(targetCampaignId, targetChapterId, handouts);
       } catch (err) {
         console.warn('[App] Failed to persist chapter handouts to Firestore:', err);
       }
