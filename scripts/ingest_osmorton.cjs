@@ -8,9 +8,9 @@ const NOW = Date.now();
 const CAMPAIGN_ID = 'aboard-the-osmorton';
 const CHAPTER_ID = 'chap-osmorton-main';
 const MAP_URL = '/assets/maps/osmorton/osmorton_four_decks.jpg';
-const MAP_W = 1024;
-const MAP_H = 682;
-const GRID_SIZE = 20; // ~110 ft length (~440 px) / 5 ft = 22 sq => 20 px/sq
+const MAP_W = 4096;
+const MAP_H = 2731;
+const GRID_SIZE = 80; // ~110 ft length (~1760 px) / 5 ft = 22 sq => 80 px/sq (4x upscaled from Upscayl master)
 
 const TOK = {
   kalinas: '/assets/tokens/osmorton/kalinas_drustran.jpg',
@@ -463,12 +463,14 @@ const HANDOUTS = [
 // ---------------------------------------------------------------------------
 const SHIP_WALLS = [
   // --- HOLD (Top-Left: x 2..47%, y 19.5..43.5%) ---
-  // Outer hull box (simplified polygon following ship curvature)
-  makeWall('w_hold_top', 2.4, 20.5, 34.5, 20.2),
+  // Outer hull polygon hugging stern taper & bow curve
+  makeWall('w_hold_stern_top', 2.4, 22.5, 4.2, 20.5),
+  makeWall('w_hold_top', 4.2, 20.5, 34.5, 20.2),
   makeWall('w_hold_bow_top', 34.5, 20.2, 46.8, 31.5),
   makeWall('w_hold_bow_bot', 46.8, 31.5, 34.5, 42.8),
-  makeWall('w_hold_bot', 34.5, 42.8, 2.4, 42.2),
-  makeWall('w_hold_stern', 2.4, 42.2, 2.4, 20.5),
+  makeWall('w_hold_bot', 34.5, 42.8, 4.2, 42.2),
+  makeWall('w_hold_stern_bot', 4.2, 42.2, 2.4, 40.2),
+  makeWall('w_hold_stern', 2.4, 40.2, 2.4, 22.5),
   // Aft Hold Bulkhead + Locked Door
   makeWall('w_hold_bh1_top', 14.1, 20.4, 14.1, 29.0),
   makeWall('w_hold_bh1_door', 14.1, 29.0, 14.1, 33.8, 'door', 'locked'),
@@ -637,15 +639,6 @@ function buildZonesForScene(sceneId) {
       'Navigator Alana Mithraisel\'s lookout post. Day 1: Spotting breaching whales. Day 2: Debris field of the burnt ship spotted ahead. Day 3: Uncharted Lonely Island spotted in the distance.',
       [], [], 'bright'
     ),
-
-    // DESCRIPTIVE BADGES (Short crisp labels so they don't overlap tokens/rooms at 100% zoom)
-    makeBadge(`b_${sceneId}_hold_stairs`, sceneId, 'Hold Stairs', 28.8, 30.8, 'stairs-up', 'Locked door at top of stairs to Lower Deck; only crew hold keys.'),
-    makeBadge(`b_${sceneId}_lower_stairs`, sceneId, 'Deck Stairs', 77.8, 31.0, 'stairs-up', 'Connects Lower Deck to Main Deck above and Hold below. Locked at night.'),
-    makeBadge(`b_${sceneId}_main_aft_stairs`, sceneId, 'Aft Stairs', 10.2, 62.5, 'stairs-up', 'Leads up to Aft Quarterdeck & Helm.'),
-    makeBadge(`b_${sceneId}_main_fore_stairs`, sceneId, 'Fore Stairs', 31.8, 67.5, 'stairs-up', 'Leads up to Fore Observation Platform.'),
-    makeBadge(`b_${sceneId}_helm_wheel`, sceneId, 'Helm', 62.0, 68.0, 'sign', 'Captain Drustran\'s helm station and steering wheel.'),
-    makeBadge(`b_${sceneId}_rowboats`, sceneId, 'Rowboats', 22.5, 53.5, 'sign', 'Rowboats lashed on port and starboard rails (used in Drustan\'s Day 3 marooning proposal).'),
-    makeBadge(`b_${sceneId}_alcohol`, sceneId, 'Liquor', 69.5, 20.5, 'sign', 'Alcohol cabinet open to guests if reasonable. Daniella poisons bottles here (Secret Note #5, DC 16 Insight).', false),
   ];
 }
 
@@ -883,7 +876,7 @@ const SCENES = [
     mapWidth: MAP_W,
     mapHeight: MAP_H,
     gridSize: GRID_SIZE,
-    gridOpacity: 0.22,
+    gridOpacity: 0.12,
     gridVisible: true,
     isFogVisible: false,
     visionConfig: {
@@ -922,7 +915,7 @@ const SCENES = [
     mapWidth: MAP_W,
     mapHeight: MAP_H,
     gridSize: GRID_SIZE,
-    gridOpacity: 0.22,
+    gridOpacity: 0.12,
     gridVisible: true,
     isFogVisible: true,
     visionConfig: {
@@ -943,22 +936,22 @@ const SCENES = [
     walls: SHIP_WALLS,
     roomAnnotations: buildZonesForScene(SCENE_2_ID),
     tokens: [
-      // Crew on deck
+      // Crew on deck (cleanly spaced across aft/mid Main Deck & Quarterdeck)
       makeToken({ id: 'tok_s_kalinas', name: 'Kalinas', xPct: 59.5, yPct: 68.5, hp: 58, maxHp: 58, ac: 15, avatarUrl: TOK.kalinas }),
       makeToken({ id: 'tok_s_daniella', name: 'Daniella', xPct: 14.5, yPct: 68.5, hp: 44, maxHp: 44, ac: 14, avatarUrl: TOK.daniella }),
       makeToken({ id: 'tok_s_alana', name: 'Alana', xPct: 87.5, yPct: 68.5, hp: 22, maxHp: 22, ac: 13, avatarUrl: TOK.alana }),
-      makeToken({ id: 'tok_s_farsi', name: 'Farsi', xPct: 16.5, yPct: 73.5, hp: 24, maxHp: 24, ac: 12, avatarUrl: TOK.farsi }),
-      makeToken({ id: 'tok_s_william', name: 'William', xPct: 16.5, yPct: 63.5, hp: 16, maxHp: 16, ac: 12, avatarUrl: TOK.william }),
+      makeToken({ id: 'tok_s_farsi', name: 'Farsi', xPct: 17.5, yPct: 73.5, hp: 24, maxHp: 24, ac: 12, avatarUrl: TOK.farsi }),
+      makeToken({ id: 'tok_s_william', name: 'William', xPct: 17.5, yPct: 63.5, hp: 16, maxHp: 16, ac: 12, avatarUrl: TOK.william }),
       makeToken({ id: 'tok_s_gunnar', name: 'Gunnar', xPct: 66.5, yPct: 40.5, hp: 16, maxHp: 16, ac: 12, avatarUrl: TOK.gunnar }),
-      // APL 5 Sahuagin boarding Main Deck rails
-      makeToken({ id: 'tok_s_sah1', name: 'Sahuagin 1', xPct: 18.0, yPct: 56.5, category: 'monster', isMonster: true, hp: 22, maxHp: 22, ac: 12, avatarUrl: TOK.sahuagin }),
-      makeToken({ id: 'tok_s_sah2', name: 'Sahuagin 2', xPct: 24.0, yPct: 56.0, category: 'monster', isMonster: true, hp: 22, maxHp: 22, ac: 12, avatarUrl: TOK.sahuagin }),
-      makeToken({ id: 'tok_s_sah3', name: 'Sahuagin 3', xPct: 29.5, yPct: 57.5, category: 'monster', isMonster: true, hp: 22, maxHp: 22, ac: 12, avatarUrl: TOK.sahuagin }),
-      makeToken({ id: 'tok_s_sah4', name: 'Sahuagin 4', xPct: 18.0, yPct: 80.5, category: 'monster', isMonster: true, hp: 22, maxHp: 22, ac: 12, avatarUrl: TOK.sahuagin }),
-      makeToken({ id: 'tok_s_sah5', name: 'Sahuagin 5', xPct: 24.0, yPct: 81.0, category: 'monster', isMonster: true, hp: 22, maxHp: 22, ac: 12, avatarUrl: TOK.sahuagin }),
-      makeToken({ id: 'tok_s_sah6', name: 'Sahuagin 6', xPct: 29.5, yPct: 79.5, category: 'monster', isMonster: true, hp: 22, maxHp: 22, ac: 12, avatarUrl: TOK.sahuagin }),
-      makeToken({ id: 'tok_s_priest1', name: 'Priestess 1', xPct: 21.0, yPct: 58.5, category: 'monster', isMonster: true, hp: 33, maxHp: 33, ac: 12, avatarUrl: TOK.sahuaginPriestess }),
-      makeToken({ id: 'tok_s_priest2', name: 'Priestess 2', xPct: 21.0, yPct: 78.5, category: 'monster', isMonster: true, hp: 33, maxHp: 33, ac: 12, avatarUrl: TOK.sahuaginPriestess }),
+      // APL 5 Sahuagin boarding Main Deck rails (well-spaced across port & starboard rails)
+      makeToken({ id: 'tok_s_sah1', name: 'Sahuagin 1', xPct: 16.0, yPct: 56.0, category: 'monster', isMonster: true, hp: 22, maxHp: 22, ac: 12, avatarUrl: TOK.sahuagin }),
+      makeToken({ id: 'tok_s_sah2', name: 'Sahuagin 2', xPct: 22.5, yPct: 55.5, category: 'monster', isMonster: true, hp: 22, maxHp: 22, ac: 12, avatarUrl: TOK.sahuagin }),
+      makeToken({ id: 'tok_s_sah3', name: 'Sahuagin 3', xPct: 29.5, yPct: 57.0, category: 'monster', isMonster: true, hp: 22, maxHp: 22, ac: 12, avatarUrl: TOK.sahuagin }),
+      makeToken({ id: 'tok_s_sah4', name: 'Sahuagin 4', xPct: 16.0, yPct: 81.0, category: 'monster', isMonster: true, hp: 22, maxHp: 22, ac: 12, avatarUrl: TOK.sahuagin }),
+      makeToken({ id: 'tok_s_sah5', name: 'Sahuagin 5', xPct: 22.5, yPct: 81.5, category: 'monster', isMonster: true, hp: 22, maxHp: 22, ac: 12, avatarUrl: TOK.sahuagin }),
+      makeToken({ id: 'tok_s_sah6', name: 'Sahuagin 6', xPct: 29.5, yPct: 80.0, category: 'monster', isMonster: true, hp: 22, maxHp: 22, ac: 12, avatarUrl: TOK.sahuagin }),
+      makeToken({ id: 'tok_s_priest1', name: 'Priestess 1', xPct: 26.0, yPct: 60.5, category: 'monster', isMonster: true, hp: 33, maxHp: 33, ac: 12, avatarUrl: TOK.sahuaginPriestess }),
+      makeToken({ id: 'tok_s_priest2', name: 'Priestess 2', xPct: 26.0, yPct: 76.5, category: 'monster', isMonster: true, hp: 33, maxHp: 33, ac: 12, avatarUrl: TOK.sahuaginPriestess }),
     ],
     updatedAt: NOW,
   },
@@ -970,7 +963,7 @@ const SCENES = [
     mapWidth: MAP_W,
     mapHeight: MAP_H,
     gridSize: GRID_SIZE,
-    gridOpacity: 0.22,
+    gridOpacity: 0.12,
     gridVisible: true,
     isFogVisible: false,
     visionConfig: {
