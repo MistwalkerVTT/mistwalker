@@ -1594,5 +1594,217 @@ export const DEFAULT_ALLIES: Ally[] = [
     description: 'A shambling meat-shield summoned to absorb incoming attacks with Undead Fortitude.',
     source: 'SRD 5.1 / Animate Dead',
     category: 'ally'
+  },
+  // === ABOARD THE OSMORTON CREW ALLIES ===
+  {
+    allyId: 'osmorton-ally-kalinas',
+    name: 'Capt. Kalinas Drustran',
+    size: 'Medium',
+    type: 'Humanoid (aasimar)',
+    summonSource: 'Aboard the Osmorton — Captain',
+    alignment: 'Lawful Good',
+    ac: 15,
+    acNotes: '(studded leather)',
+    hp: 58,
+    hpFormula: '(9d8 + 18)',
+    speed: '30 ft.',
+    initiativeBonus: 3,
+    str: 14, dex: 16, con: 14, int: 12, wis: 13, cha: 16,
+    skills: 'Athletics +4, Perception +3, Persuasion +5',
+    damageResistances: 'Necrotic, Radiant',
+    senses: 'Darkvision 60 ft., Passive Perception 13',
+    languages: 'Common, Celestial',
+    challenge: '3 (700 XP)',
+    proficiencyBonus: 2,
+    avatarUrl: '/assets/tokens/osmorton/kalinas_drustran.jpg',
+    traits: [
+      { name: 'Steady Leader', description: 'Captain of The Osmorton. Innocent—stayed at the helm avoiding shallow reefs. Runs bluffs in Acts IV–V to expose the infected.' }
+    ],
+    actions: [
+      { name: 'Multiattack', type: 'multiattack', description: 'Kalinas makes two rapier attacks.' },
+      { name: 'Rapier', type: 'attack', attackBonus: 5, reachRange: 'reach 5 ft.', damage: '7 (1d8 + 3) piercing', description: 'Melee Weapon Attack: +5 to hit, reach 5 ft., one target. Hit: 7 (1d8 + 3) piercing damage.' },
+      { name: 'Light Crossbow', type: 'attack', attackBonus: 5, reachRange: 'range 80/320 ft.', damage: '7 (1d8 + 3) piercing', description: 'Ranged Weapon Attack: +5 to hit, range 80/320 ft., one target. Hit: 7 (1d8 + 3) piercing damage.' }
+    ],
+    description: 'Handsome, confident Aasimar captain of the trade vessel The Osmorton.',
+    source: 'Aboard the Osmorton',
+    category: 'ally'
+  },
+  {
+    allyId: 'osmorton-ally-daniella',
+    name: 'Daniella Drustran',
+    size: 'Medium',
+    type: 'Humanoid (human)',
+    summonSource: 'Aboard the Osmorton — Quartermaster',
+    alignment: 'Neutral Good (Infected: Chaotic Evil)',
+    ac: 14,
+    acNotes: '(studded leather)',
+    hp: 44,
+    hpFormula: '(8d8 + 8)',
+    speed: '30 ft.',
+    initiativeBonus: 2,
+    str: 12, dex: 14, con: 13, int: 16, wis: 14, cha: 14,
+    skills: 'Deception +4, Insight +4, Investigation +5',
+    senses: 'Passive Perception 12',
+    languages: 'Common',
+    challenge: '2 (450 XP)',
+    proficiencyBonus: 2,
+    avatarUrl: '/assets/tokens/osmorton/daniella_drustran.jpg',
+    traits: [
+      { name: 'DM Secret — Infected', description: 'Infected after diving into black oil on Day 2 morning. Uses Infected Sailor statblock once exposed (DC 16 Insight catches her liquor-cabinet lie).' }
+    ],
+    actions: [
+      { name: 'Light Crossbow', type: 'attack', attackBonus: 4, reachRange: 'range 80/320 ft.', damage: '6 (1d8 + 2) piercing', description: 'Ranged Weapon Attack: +4 to hit, range 80/320 ft., one target. Hit: 6 (1d8 + 2) piercing damage.' },
+      { name: 'Dagger', type: 'attack', attackBonus: 4, reachRange: 'reach 5 ft.', damage: '4 (1d4 + 2) piercing', description: 'Melee Weapon Attack: +4 to hit, reach 5 ft., one target. Hit: 4 (1d4 + 2) piercing damage.' }
+    ],
+    description: 'Meticulous, sharp-minded Quartermaster and co-captain of The Osmorton.',
+    source: 'Aboard the Osmorton',
+    category: 'ally'
+  },
+  {
+    allyId: 'osmorton-ally-alana',
+    name: 'Alana Mithraisel',
+    size: 'Medium',
+    type: 'Humanoid (elf)',
+    summonSource: 'Aboard the Osmorton — Navigator',
+    alignment: 'Chaotic Good',
+    ac: 13,
+    acNotes: '(leather armor)',
+    hp: 22,
+    hpFormula: '(4d8 + 4)',
+    speed: '30 ft.',
+    initiativeBonus: 2,
+    str: 10, dex: 14, con: 12, int: 13, wis: 14, cha: 11,
+    skills: 'Nature +3, Perception +6, Survival +4',
+    senses: 'Darkvision 60 ft., Passive Perception 16',
+    languages: 'Common, Elvish',
+    challenge: '1/2 (100 XP)',
+    proficiencyBonus: 2,
+    avatarUrl: '/assets/tokens/osmorton/alana_mithraisel.jpg',
+    traits: [
+      { name: 'Keen Lookout', description: 'Innocent. Rehearsing a nervous speech to tell Kalinas she wants a job closer to home (Secret Note #6 red herring).' }
+    ],
+    actions: [
+      { name: 'Shortsword', type: 'attack', attackBonus: 4, reachRange: 'reach 5 ft.', damage: '5 (1d6 + 2) piercing', description: 'Melee Weapon Attack: +4 to hit, reach 5 ft., one target. Hit: 5 (1d6 + 2) piercing damage.' },
+      { name: 'Shortbow', type: 'attack', attackBonus: 4, reachRange: 'range 80/320 ft.', damage: '5 (1d6 + 2) piercing', description: 'Ranged Weapon Attack: +4 to hit, range 80/320 ft., one target. Hit: 5 (1d6 + 2) piercing damage.' }
+    ],
+    description: 'Young, earnest elven navigator aboard The Osmorton.',
+    source: 'Aboard the Osmorton',
+    category: 'ally'
+  },
+  {
+    allyId: 'osmorton-ally-farsi',
+    name: 'Farsi Stonecutter',
+    size: 'Medium',
+    type: 'Humanoid (dwarf)',
+    summonSource: 'Aboard the Osmorton — Ship\'s Chef',
+    alignment: 'True Neutral',
+    ac: 12,
+    hp: 24,
+    hpFormula: '(3d8 + 9)',
+    speed: '25 ft.',
+    initiativeBonus: 0,
+    str: 14, dex: 10, con: 16, int: 10, wis: 12, cha: 8,
+    damageResistances: 'Poison',
+    senses: 'Darkvision 60 ft., Passive Perception 11',
+    languages: 'Common, Dwarvish',
+    challenge: '1/2 (100 XP)',
+    proficiencyBonus: 2,
+    avatarUrl: '/assets/tokens/osmorton/farsi_stonecutter.jpg',
+    traits: [
+      { name: 'Stout Cook', description: 'Innocent. Ancient, gruff dwarf who speaks in grunts; actively cooking in the galley for hours (Secret Note #3 alibi).' }
+    ],
+    actions: [
+      { name: 'Cleaver (Handaxe)', type: 'attack', attackBonus: 4, reachRange: 'reach 5 ft.', damage: '5 (1d6 + 2) slashing', description: 'Melee Weapon Attack: +4 to hit, reach 5 ft., one target. Hit: 5 (1d6 + 2) slashing damage.' }
+    ],
+    description: 'Ancient dwarven ship\'s cook who speaks in grunts and cooks hearty meals.',
+    source: 'Aboard the Osmorton',
+    category: 'ally'
+  },
+  {
+    allyId: 'osmorton-ally-thomas',
+    name: 'Thomas Regania',
+    size: 'Medium',
+    type: 'Humanoid (human)',
+    summonSource: 'Aboard the Osmorton — Ship\'s Surgeon',
+    alignment: 'Neutral Good (Infected: Chaotic Evil)',
+    ac: 11,
+    hp: 22,
+    hpFormula: '(4d8 + 4)',
+    speed: '30 ft.',
+    initiativeBonus: 1,
+    str: 10, dex: 12, con: 12, int: 14, wis: 15, cha: 12,
+    skills: 'Medicine +6, Insight +4',
+    senses: 'Passive Perception 12',
+    languages: 'Common',
+    challenge: '1/2 (100 XP)',
+    proficiencyBonus: 2,
+    avatarUrl: '/assets/tokens/osmorton/thomas_regania.jpg',
+    traits: [
+      { name: 'DM Secret — Infected', description: 'Bitten on Day 2 morning. Fears fire (DC 14 Insight catches his headache lie). Transforms into Infected Sailor (44 HP) in Act III.' }
+    ],
+    actions: [
+      { name: 'Surgical Knife', type: 'attack', attackBonus: 3, reachRange: 'reach 5 ft.', damage: '3 (1d4 + 1) piercing', description: 'Melee Weapon Attack: +3 to hit, reach 5 ft., one target. Hit: 3 (1d4 + 1) piercing damage.' }
+    ],
+    description: 'Kind, empathetic ship\'s surgeon aboard The Osmorton.',
+    source: 'Aboard the Osmorton',
+    category: 'ally'
+  },
+  {
+    allyId: 'osmorton-ally-william',
+    name: 'William Torrund',
+    size: 'Medium',
+    type: 'Humanoid (human)',
+    summonSource: 'Aboard the Osmorton — Deckhand (Twin)',
+    alignment: 'Chaotic Good',
+    ac: 12,
+    hp: 16,
+    hpFormula: '(3d8 + 3)',
+    speed: '30 ft.',
+    initiativeBonus: 2,
+    str: 12, dex: 14, con: 12, int: 10, wis: 10, cha: 11,
+    skills: 'Acrobatics +4, Athletics +3',
+    senses: 'Passive Perception 10',
+    languages: 'Common',
+    challenge: '1/4 (50 XP)',
+    proficiencyBonus: 2,
+    avatarUrl: '/assets/tokens/osmorton/william_torrund.jpg',
+    traits: [
+      { name: 'Loyal Twin', description: 'Innocent. 16-year-old crass deckhand; kicks Gunnar out of their cabin a few days a week to write privately in his journal (Secret Note #6 red herring).' }
+    ],
+    actions: [
+      { name: 'Belaying Pin (Club)', type: 'attack', attackBonus: 3, reachRange: 'reach 5 ft.', damage: '3 (1d4 + 1) bludgeoning', description: 'Melee Weapon Attack: +3 to hit, reach 5 ft., one target. Hit: 3 (1d4 + 1) bludgeoning damage.' }
+    ],
+    description: 'Energetic, foul-mouthed 16-year-old human deckhand, twin brother of Gunnar.',
+    source: 'Aboard the Osmorton',
+    category: 'ally'
+  },
+  {
+    allyId: 'osmorton-ally-gunnar',
+    name: 'Gunnar Torrund',
+    size: 'Medium',
+    type: 'Humanoid (human)',
+    summonSource: 'Aboard the Osmorton — Deckhand (Twin)',
+    alignment: 'Chaotic Good (Infected: Chaotic Evil)',
+    ac: 12,
+    hp: 16,
+    hpFormula: '(3d8 + 3)',
+    speed: '30 ft.',
+    initiativeBonus: 2,
+    str: 12, dex: 14, con: 12, int: 10, wis: 10, cha: 11,
+    skills: 'Acrobatics +4, Athletics +3',
+    senses: 'Passive Perception 10',
+    languages: 'Common',
+    challenge: '1/4 (50 XP)',
+    proficiencyBonus: 2,
+    avatarUrl: '/assets/tokens/osmorton/gunnar_torrund.jpg',
+    traits: [
+      { name: 'DM Secret — Infected', description: 'Ambushed and bitten by Thomas in Fore Hold (H3). Detained in Holding Cell (L4) after Act III; uses Infected Sailor statblock in Act V.' }
+    ],
+    actions: [
+      { name: 'Belaying Pin (Club)', type: 'attack', attackBonus: 3, reachRange: 'reach 5 ft.', damage: '3 (1d4 + 1) bludgeoning', description: 'Melee Weapon Attack: +3 to hit, reach 5 ft., one target. Hit: 3 (1d4 + 1) bludgeoning damage.' }
+    ],
+    description: 'Identical twin brother of William Torrund, serving as deckhand on The Osmorton.',
+    source: 'Aboard the Osmorton',
+    category: 'ally'
   }
 ];

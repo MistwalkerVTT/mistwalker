@@ -1749,11 +1749,8 @@ async function run() {
     console.log(`✅ Monster saved: ${monster.name} (${monster.monsterId})`);
   }
 
-  // 2. Upsert 7 Crew NPCs into Firestore `allies` collection
-  for (const ally of CREW_ALLIES) {
-    await setDoc(doc(db, 'allies', ally.allyId), ally, { merge: true });
-    console.log(`✅ Ally saved: ${ally.name} (${ally.allyId})`);
-  }
+  // 2. Crew Allies are bundled permanently in src/data/defaultAllies.ts
+  console.log(`ℹ️ 7 Osmorton Crew Allies bundled in src/data/defaultAllies.ts (${CREW_ALLIES.length} entries)`);
 
   // 3. Upsert Campaign document into Firestore `campaigns` collection
   await setDoc(doc(db, 'campaigns', CAMPAIGN_ID), CAMPAIGN_DOC);
