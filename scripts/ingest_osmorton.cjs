@@ -1557,14 +1557,14 @@ const SCENES = [
         `hz_${SCENE_4_ID}_port_sharks`,
         SCENE_4_ID,
         'Shark-Infested Black Waters (Port)',
-        12.0, 49.0, 22.0, 5.0,
+        12.0, 48.0, 22.0, 5.0,
         'Sahuagin attempt to grapple and toss crew over the port rail into waiting sharks and infected black oil. Entering requires DC 12 Strength (Athletics) to climb back up, or take 2d6 piercing shark damage and risk black-oil exposure.'
       ),
       makeHazard(
         `hz_${SCENE_4_ID}_stbd_sharks`,
         SCENE_4_ID,
         'Shark-Infested Black Waters (Starboard)',
-        12.0, 83.0, 22.0, 5.0,
+        12.0, 91.0, 22.0, 5.5,
         'Sahuagin attempt to grapple and toss crew over the starboard rail into waiting sharks and infected black oil. Entering requires DC 12 Strength (Athletics) to climb back up, or take 2d6 piercing shark damage and risk black-oil exposure.'
       ),
     ],
