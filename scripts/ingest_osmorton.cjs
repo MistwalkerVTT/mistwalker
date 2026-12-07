@@ -997,24 +997,19 @@ const SHIP_WALLS = [
 ];
 
 // ---------------------------------------------------------------------------
-// 4. PER-ACT AMBIENT FX (Always-on ocean & lanterns; room horror FX live in Room Zone Trays!)
+// 4. PER-ACT AMBIENT FX (Lanterns & sea fog; ocean swells handled cleanly by WebGL2 globalWater!)
 // ---------------------------------------------------------------------------
 const ACT0_ANIMATED_FEATURES = [
   { id: 'a0_fx_oil', type: 'toxic', x: 72, y: 76, radius: 14, intensity: 0.75, speed: 0.55, opacity: 0.32, color: '#0f766e', label: 'Black Oil Slick Ahead' },
   { id: 'a0_fx_lantern', type: 'torch', x: 48, y: 54, radius: 8, intensity: 0.95, speed: 0.85, opacity: 0.65, color: '#fbbf24', label: 'Osmorton Cabin Glow' },
-  { id: 'a0_fx_sea', type: 'water', x: 25, y: 78, radius: 18, intensity: 0.7, speed: 0.5, opacity: 0.4, label: 'Open Ocean Swells' },
 ];
 
 const ACT1_ANIMATED_FEATURES = [
-  { id: 'a1_fx_water_nw', type: 'water', x: 6, y: 12, radius: 14, intensity: 0.65, speed: 0.45, opacity: 0.42, label: 'Sunlit Sea (NW)' },
-  { id: 'a1_fx_water_ne', type: 'water', x: 92, y: 12, radius: 14, intensity: 0.65, speed: 0.45, opacity: 0.42, label: 'Sunlit Sea (NE)' },
-  { id: 'a1_fx_water_se', type: 'water', x: 88, y: 92, radius: 14, intensity: 0.65, speed: 0.45, opacity: 0.42, label: 'Sunlit Sea (SE)' },
   { id: 'a1_fx_lantern_hold', type: 'torch', x: 25.5, y: 22.0, radius: 3.5, intensity: 0.75, speed: 0.75, opacity: 0.65, color: '#f59e0b', label: 'Hold Oil Lantern' },
   { id: 'a1_fx_lantern_mess', type: 'torch', x: 72.5, y: 20.5, radius: 4.0, intensity: 0.8, speed: 0.75, opacity: 0.68, color: '#fbbf24', label: 'Mess Hall Lantern' },
 ];
 
 const ACT2_ANIMATED_FEATURES = [
-  { id: 'a2_fx_water_mid', type: 'water', x: 49, y: 49, radius: 13, intensity: 0.7, speed: 0.5, opacity: 0.4, label: 'Heavy Ship Wake' },
   { id: 'a2_fx_hold_lantern', type: 'torch', x: 25.5, y: 22.0, radius: 4.0, intensity: 1.0, speed: 1.15, opacity: 0.78, color: '#f59e0b', label: 'Flickering Hold Lantern' },
   { id: 'a2_fx_mess_lantern', type: 'torch', x: 72.5, y: 20.5, radius: 4.2, intensity: 0.95, speed: 1.05, opacity: 0.75, color: '#fbbf24', label: 'Mess Hall Lantern' },
 ];
@@ -1023,22 +1018,17 @@ const ACT3_ANIMATED_FEATURES = [
   { id: 'a3_fx_mess_lantern', type: 'torch', x: 72.5, y: 20.5, radius: 4.2, intensity: 1.1, speed: 1.25, opacity: 0.82, color: '#f97316', label: 'Agitated Mess Hall Lantern' },
   { id: 'a3_fx_lower_lantern', type: 'torch', x: 58.8, y: 40.5, radius: 4.0, intensity: 1.0, speed: 1.15, opacity: 0.76, color: '#f59e0b', label: 'Lower Hall Lantern' },
   { id: 'a3_fx_helm_lantern', type: 'torch', x: 54.5, y: 76.5, radius: 4.0, intensity: 0.95, speed: 1.0, opacity: 0.75, color: '#fbbf24', label: 'Quarterdeck Lantern' },
-  { id: 'a3_fx_wake', type: 'water', x: 49, y: 49, radius: 12, intensity: 0.75, speed: 0.6, opacity: 0.4, label: 'Dark Sea Wake' },
 ];
 
 const ACT4_ANIMATED_FEATURES = [
-  { id: 'a4_fx_port_surf', type: 'water', x: 23, y: 50, radius: 10, intensity: 1.3, speed: 1.5, opacity: 0.6, label: 'Port Shark Surf' },
-  { id: 'a4_fx_stbd_surf', type: 'water', x: 23, y: 92, radius: 10, intensity: 1.3, speed: 1.5, opacity: 0.6, label: 'Starboard Shark Surf' },
   { id: 'a4_fx_storm_port', type: 'torch', x: 24.5, y: 55.5, radius: 5.0, intensity: 1.3, speed: 1.35, opacity: 0.88, color: '#fbbf24', label: 'Storm Lantern (Port)' },
   { id: 'a4_fx_storm_stbd', type: 'torch', x: 24.5, y: 81.2, radius: 5.0, intensity: 1.3, speed: 1.35, opacity: 0.88, color: '#fbbf24', label: 'Storm Lantern (Starboard)' },
   { id: 'a4_fx_storm_helm', type: 'torch', x: 54.5, y: 76.5, radius: 5.0, intensity: 1.25, speed: 1.25, opacity: 0.88, color: '#fbbf24', label: 'Quarterdeck Storm Lantern' },
-  { id: 'a4_fx_storm_sea_ne', type: 'water', x: 92, y: 12, radius: 14, intensity: 1.15, speed: 1.3, opacity: 0.5, label: 'Storm Swells (NE)' },
 ];
 
 const ACT5_ANIMATED_FEATURES = [
   { id: 'a5_fx_deck_fog', type: 'fog', x: 23.0, y: 68.5, radius: 14.0, intensity: 0.75, speed: 0.45, opacity: 0.3, color: '#94a3b8', label: 'Creeping Sea Fog (Main Deck)' },
   { id: 'a5_fx_quarter_fog', type: 'fog', x: 72.0, y: 68.5, radius: 12.0, intensity: 0.7, speed: 0.4, opacity: 0.28, color: '#94a3b8', label: 'Creeping Sea Fog (Quarterdeck)' },
-  { id: 'a5_fx_sea_sw', type: 'water', x: 10, y: 92, radius: 14, intensity: 0.8, speed: 0.65, opacity: 0.42, label: 'Misty Swells (SW)' },
 ];
 
 // ---------------------------------------------------------------------------
@@ -1467,7 +1457,7 @@ const SCENES = [
       },
       {
         M2: [
-          { id: 'a1_fx_whale_spray', type: 'water', x: 23, y: 49, radius: 9, intensity: 0.95, speed: 0.85, opacity: 0.55, label: 'Breaching Whale Mist' },
+          { id: 'a1_fx_whale_spray', type: 'fog', x: 23, y: 49, radius: 9, intensity: 0.85, speed: 0.7, opacity: 0.38, color: '#bae6fd', label: 'Breaching Whale Mist' },
           { id: 'a1_fx_oil_debris', type: 'toxic', x: 18, y: 85, radius: 7, intensity: 0.65, speed: 0.45, opacity: 0.3, color: '#1e293b', label: 'Drifting Black Oil Slick' },
         ],
       }
