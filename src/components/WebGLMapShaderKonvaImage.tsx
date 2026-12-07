@@ -93,7 +93,7 @@ const FS_SOURCE = `#version 300 es
       for (int i = -1; i <= 1; i++) {
         vec2 g = vec2(float(i), float(j));
         vec2 o = vec2(hash21(n + g), hash21(n + g + 17.3));
-        o = 0.5 + 0.45 * sin(u_time * 1.3 + 6.2831 * o);
+        o = 0.5 + 0.42 * sin(u_time * 0.55 + 6.2831 * o);
         vec2 r = g + o - f;
         float d = dot(r, r);
         md = min(md, d);
@@ -192,12 +192,12 @@ const FS_SOURCE = `#version 300 es
       float safeWater = smoothstep(0.04, 0.14, dispCyan) * globalWaterMask;
       col = mix(baseCol, col, safeWater);
 
-      // Voronoi Caustics + Subtle Sunlit Water Glints
-      vec2 cUv = v_uv * aspectScale * 26.0;
-      float c1 = voronoi(cUv + vec2(u_time * 0.18, u_time * 0.11));
-      float c2 = voronoi(cUv * 1.25 - vec2(u_time * 0.14, -u_time * 0.16));
-      float caustic = pow(clamp(1.0 - min(c1, c2), 0.0, 1.0), 3.4);
-      accumAdd += vec3(0.55, 0.88, 1.0) * caustic * 0.28 * safeWater;
+      // True Voronoi Ridge Caustics (bright along wave crests/ridges, never orbiting center dots)
+      vec2 cUv = v_uv * aspectScale * 18.0;
+      float c1 = voronoi(cUv + vec2(u_time * 0.14, u_time * 0.08));
+      float c2 = voronoi(cUv * 1.22 - vec2(u_time * 0.11, -u_time * 0.12));
+      float caustic = pow(clamp(min(c1, c2), 0.0, 1.0), 2.8);
+      accumAdd += vec3(0.55, 0.88, 1.0) * caustic * 0.24 * safeWater;
     }
     // Re-check displaced Astral Sea pixel isn't neutral ship hull/deck so ship edges stay razor-sharp
     if (u_globalAstral == 1 && globalAstralMask > 0.01) {
@@ -285,10 +285,10 @@ const FS_SOURCE = `#version 300 es
         // WATER: Cellular Voronoi caustics masked to water tones
         float edge = smoothstep(geom.z, geom.z * 0.35, dist);
         float waterMask = smoothstep(0.0, 0.14, baseCol.b - baseCol.r * 0.6);
-        float c1 = voronoi(d * 65.0 + vec2(u_time * 0.35 * spd, u_time * 0.2 * spd));
-        float c2 = voronoi(d * 50.0 - vec2(u_time * 0.25 * spd, -u_time * 0.3 * spd));
-        float caustic = pow(clamp(1.0 - min(c1, c2), 0.0, 1.0), 3.0);
-        accumAdd += mix(fCol, vec3(0.9, 0.98, 1.0), 0.5) * caustic * 0.65 * inten * opac * edge * waterMask;
+        float c1 = voronoi(d * 48.0 + vec2(u_time * 0.22 * spd, u_time * 0.14 * spd));
+        float c2 = voronoi(d * 38.0 - vec2(u_time * 0.18 * spd, -u_time * 0.2 * spd));
+        float caustic = pow(clamp(min(c1, c2), 0.0, 1.0), 2.8);
+        accumAdd += mix(fCol, vec3(0.9, 0.98, 1.0), 0.5) * caustic * 0.55 * inten * opac * edge * waterMask;
       } else if (fType == 4) {
         // FOG: Multi-octave FBM curling subterranean mist
         float edge = smoothstep(geom.z, geom.z * 0.15, dist);
