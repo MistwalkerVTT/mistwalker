@@ -1169,7 +1169,7 @@ export const CharacterCompendiumModal: React.FC<CharacterCompendiumModalProps> =
                             maxHp: selectedCharacter.maxHp || selectedCharacter.hp,
                             currentHp: selectedCharacter.hp,
                             ac: selectedCharacter.ac,
-                            size: 1
+                            size: (selectedCharacter as any).tokenSize || (/large/i.test(selectedCharacter.roleplay?.size || '') ? 2 : 1)
                           });
                           toast.success(`Spawned hero token "${selectedCharacter.name}" onto battlemap!`);
                           onClose();

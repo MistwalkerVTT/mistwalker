@@ -23,7 +23,10 @@ export const CHARACTER_TOKEN_IMAGES: Record<string, string> = {
   'zaltan': 'https://www.dndbeyond.com/avatars/10080/68/637233785467106744.jpeg?width=150&height=150&fit=crop&quality=95&auto=webp',
   "g'aiah": 'https://www.dndbeyond.com/avatars/51499/925/1581111423-152250633.jpeg?width=150&height=150&fit=crop&quality=95&auto=webp',
   'gaiah': 'https://www.dndbeyond.com/avatars/51499/925/1581111423-152250633.jpeg?width=150&height=150&fit=crop&quality=95&auto=webp',
-  'mayo': 'https://i.ibb.co/nNm5TBg2/Mayo.gif'
+  'mayo': 'https://i.ibb.co/nNm5TBg2/Mayo.gif',
+  'rum': '/assets/tokens/osmorton/rum_polar_bear.jpg',
+  'rum ("rumble")': '/assets/tokens/osmorton/rum_polar_bear.jpg',
+  'rumble': '/assets/tokens/osmorton/rum_polar_bear.jpg'
 };
 
 export function getCharacterTokenUrl(name: string, customAvatarUrl?: string): string {
@@ -1088,6 +1091,123 @@ export const DEFAULT_CHARACTERS: Character[] = [
       'Crown of Stars'
     ],
     notes: 'Campaign: An Unspeakable Power (but this time with a vengeance). Player: TotoMojo. Synced from D&D Beyond.',
+    createdAt: Date.now(),
+    updatedAt: Date.now()
+  },
+  {
+    id: 'char_rum_coastal_crusher',
+    ddbCampaignId: '2563977',
+    ddbCampaignTitle: 'Aboard the Osmorton',
+    playerName: 'Scott',
+    name: 'Rum ("Rumble")',
+    race: 'Awakened Polar Bear (Cursed Wild Shape)',
+    classLevel: 'Druid 8 (Circle of the Land: Coast)',
+    background: 'Entertainer (Gladiator)',
+    alignment: 'Neutral Good',
+    avatarUrl: '/assets/tokens/osmorton/rum_polar_bear.jpg',
+    tokenSize: 2,
+    ac: 14,
+    hp: 67,
+    maxHp: 67,
+    tempHp: 0,
+    hitDice: '8d8',
+    speed: '40 ft., swim 30 ft.',
+    senses: 'Keen Smell (Passive Perception 18; 23 relying on smell)',
+    visionRadius: 60,
+    initiativeBonus: 1,
+    proficiencyBonus: 3,
+    passivePerception: 18,
+    passiveInsight: 15,
+    passiveInvestigation: 10,
+    stats: { str: 14, dex: 12, con: 16, int: 10, wis: 20, cha: 8 },
+    savingThrows: { str: '+2', dex: '+1', con: '+6', int: '+3', wis: '+8', cha: '-1' },
+    savingThrowModifiers: 'Resilient (CON +6). Advantage on saves vs extreme cold & cold-weather hazards. Advantage on saves vs magical plants (Land\'s Stride).',
+    skillsList: [
+      { name: 'Acrobatics', bonus: '+1', proficient: false },
+      { name: 'Animal Handling', bonus: '+5', proficient: false },
+      { name: 'Arcana', bonus: '+0', proficient: false },
+      { name: 'Athletics', bonus: '+5', proficient: true },
+      { name: 'Deception', bonus: '-1', proficient: false },
+      { name: 'History', bonus: '+0', proficient: false },
+      { name: 'Insight', bonus: '+5', proficient: false },
+      { name: 'Intimidation', bonus: '-1', proficient: false },
+      { name: 'Investigation', bonus: '+0', proficient: false },
+      { name: 'Medicine', bonus: '+5', proficient: false },
+      { name: 'Nature', bonus: '+3', proficient: true },
+      { name: 'Perception', bonus: '+8', proficient: true },
+      { name: 'Performance', bonus: '+2', proficient: true },
+      { name: 'Persuasion', bonus: '-1', proficient: false },
+      { name: 'Religion', bonus: '+0', proficient: false },
+      { name: 'Sleight of Hand', bonus: '+1', proficient: false },
+      { name: 'Stealth', bonus: '+1', proficient: false },
+      { name: 'Survival', bonus: '+8', proficient: true }
+    ],
+    proficiencies: {
+      armor: ['Natural Thick Hide (Custom Arctic Vest)'],
+      weapons: ['Natural Weapons (Bite, Claws)'],
+      tools: ['Herbalism Kit', 'Disguise Kit (or Vehicles: Water)'],
+      languages: ['Common (understands, cannot speak)', 'Druidic (understands, cannot speak — Wulken Haverstaad understands him)']
+    },
+    actions: [
+      { name: 'Claws (Filed Blunt)', type: 'Melee Weapon', hitBonus: '+5', damage: '2d6 + 2 bludgeoning/slashing (non-lethal)', notes: '5 ft. reach. Filed blunt daily with a whetstone.' },
+      { name: 'Bite (Natural Weapon)', type: 'Melee Weapon', hitBonus: '+5', damage: '1d8 + 2 piercing', notes: '5 ft. reach. Emergency only.' },
+      { name: 'Thorn Whip (Spectral Kelp Lash)', type: 'Melee Spell Attack', hitBonus: '+8', damage: '2d6 piercing', notes: '30 ft. range; pulls Large or smaller target up to 10 ft. closer.' },
+      { name: 'Wild Shape (2/Short Rest)', type: 'Class Feature', notes: 'Transform into beasts up to CR 1 (4 hrs, Swim/Fly allowed): Giant Eagle (CR 1, 26 HP, fly 80 ft.), Reef Shark (CR 1/2, 22 HP, swim 40 ft.), Octopus (CR 0, 3 HP).' }
+    ],
+    bonusActions: [
+      { name: 'Misty Step', source: 'Circle of the Land: Coast', description: 'Teleport up to 30 ft. in a swirl of sea mist (2nd-level slot).' },
+      { name: 'Healing Word', source: 'Druid Spell', description: 'Restore 1d4 + 5 HP to a creature within 60 ft. (1st-level slot).' }
+    ],
+    reactions: [
+      { name: 'Absorb Elements', description: 'Gain resistance to triggering acid, cold, fire, lightning, or thunder damage until next turn and add +1d6 of that type to your next melee hit.' }
+    ],
+    specialFeatures: [
+      { category: 'Species', name: 'Large Awakened Polar Bear (10×10 ft.)', description: 'Large token (2×2 squares). 40 ft. walking speed, 30 ft. swim speed. Polar bear body is your permanent HP pool; Wild Shape reverts back to polar bear form.' },
+      { category: 'Species', name: 'Keen Smell', description: 'Advantage on Wisdom (Perception) checks that rely on smell (Passive Perception 23).' },
+      { category: 'Species', name: 'Arctic Resilience', description: 'Advantage on saving throws against extreme cold and cold-weather hazards.' },
+      { category: 'Species', name: 'Bear Casting & Limitations', description: 'Cast Druid spells via glowing blue fur runes & driftwood/bone talismans in your arctic vest. Cannot wear standard humanoid armor or wield humanoid weapons/shields.' },
+      { category: 'Feat', name: 'Resilient (Constitution)', description: '+1 CON (16) and proficiency in Constitution saving throws (+6 total).' },
+      { category: 'Subclass', name: 'Natural Recovery (1/Long Rest)', description: 'During a Short Rest, recover expended spell slots totaling up to 4 levels.' },
+      { category: 'Subclass', name: "Land's Stride (Level 6)", description: 'Ignore nonmagical difficult terrain; pass through nonmagical plants unharmed; Advantage on saves vs magical plants.' }
+    ],
+    equipment: [
+      { name: "Arctic Traveler's Harness & Vest (Natural Thick Hide)", quantity: 1, notes: 'AC 14 (13 + DEX); quilted blue wool & leather lined with white fur' },
+      { name: 'Druidic Focus (Driftwood & Bone Talismans)', quantity: 1, notes: 'Woven into vest and braided fur; glows coastal blue when casting' },
+      { name: 'Heavy Whetstone', quantity: 1, notes: 'Used daily to file claws blunt' },
+      { name: 'Waterproof Satchel (Watercolor Paints, Thick Brush & Seascapes)', quantity: 1 },
+      { name: 'Tin of Salted Mackerel & Chamomile Tea Leaves', quantity: 1 },
+      { name: 'Bent Tin Championship Souvenir Medal', quantity: 1, notes: '"Rumble, the Coastal Crusher" hidden inside vest lining' },
+      { name: 'Herbalism Kit', quantity: 1 }
+    ],
+    currency: { gp: 50 },
+    roleplay: {
+      gender: 'Male',
+      age: 'Adult',
+      height: '8 ft. (standing)',
+      weight: '900 lb.',
+      size: 'Large',
+      eyes: 'Deep coastal blue (glowing when casting)',
+      hair: 'Thick white fur with braided coastal runes',
+      skin: 'Arctic hide',
+      faith: 'The Coastal Tides',
+      personalityTraits: 'Polite, gentle, guilt-ridden over his arena past, and fiercely protective of his friends.',
+      ideals: 'Use strength to shield and calm the waters, never to bully or spill blood.',
+      bonds: 'Wulken Haverstaad — the only one who fully understands my bear grunts, coastal runes, and quiet heart.',
+      flaws: 'Anxious in crowds and deeply ashamed of his old arena fame as "Rumble, the Coastal Crusher".',
+      appearance: 'Massive white polar bear in a quilted blue-wool and leather Arctic Traveler\'s Harness & Vest with driftwood talismans and filed-blunt claws.',
+      backstory: 'Once forced to fight in exhibition arenas as "Rumble, the Coastal Crusher", Rum swore off violence after escaping into the sea. Now he sails with Wulken Haverstaad, painting watercolors with a brush held in his teeth and protecting his friends with coastal druidic magic.'
+    },
+    spellcastingAbility: 'WIS',
+    spellSaveDC: 16,
+    spellAttackBonus: '+8',
+    spells: [
+      'Shape Water', 'Guidance', 'Thorn Whip',
+      'Absorb Elements', 'Create or Destroy Water', 'Cure Wounds', 'Healing Word', 'Speak with Animals',
+      'Mirror Image', 'Misty Step', 'Lesser Restoration', 'Pass Without Trace', 'Hold Person',
+      'Water Breathing', 'Water Walk', 'Dispel Magic', 'Tidal Wave', 'Wall of Water',
+      'Control Water', 'Freedom of Movement', 'Polymorph', 'Watery Sphere'
+    ],
+    notes: 'Campaign: Aboard the Osmorton. Player: Scott. Imported from ForgeBeyond (rum-coastal-crusher). Large token (2×2).',
     createdAt: Date.now(),
     updatedAt: Date.now()
   }

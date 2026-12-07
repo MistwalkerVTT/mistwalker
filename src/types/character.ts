@@ -65,6 +65,7 @@ export interface Character {
   background?: string;
   alignment: string;
   avatarUrl: string;
+  tokenSize?: number;
   pdfUrl?: string;
   pdfName?: string;
   ac: number;
