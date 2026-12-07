@@ -91,9 +91,10 @@ export const PlayerCharacterSelectModal: React.FC<PlayerCharacterSelectModalProp
   const characterChoices = useMemo<PlayerCharacterChoiceItem[]>(() => {
     const list: PlayerCharacterChoiceItem[] = [];
 
-    // 1. First gather all valid player/ally tokens on the current battlemap
+    // 1. First gather all valid visible player/ally tokens on the current battlemap
     tokens.forEach((t) => {
       if (!t || t.isCondition) return;
+      if ((t as any).hidden || (t as any).isHidden) return; // Strict: DM-hidden tokens never appear in player picker
       const isAlly = t.category === 'ally' || Boolean((t as any).allyId);
       const isMonster = !isAlly && (isMonsterToken(t) || t.isMonster === true || t.category === 'monster' || t.isPlayer === false);
       if (isMonster) return; // Strict: Monsters never appear to players
