@@ -88,6 +88,7 @@ import { MapLoadingSpinDial, MapLoadingState } from './components/MapLoadingSpin
 import { AVAILABLE_TOKENS, type AvailableTokenItem, CONDITIONS, DND_CONDITIONS } from './data/defaultTokens';
 import { getImageTransform } from './lib/canvasTransforms';
 import { GifImage } from './components/canvas/GifImage';
+import { AnchorPointOverlay } from './components/AnchorPointOverlay';
 import { useTacticalGrid } from './hooks/useTacticalGrid';
 
 const MapGenerator = React.lazy(() => import('./components/MapGenerator'));
@@ -669,6 +670,7 @@ export default function App() {
     setSelectedWallId(id);
   }, []);
   const [wallDrawStart, setWallDrawStart] = useState<{ x: number; y: number } | null>(null);
+  const isInteractingWithAnchorRef = useRef<boolean>(false);
   const [wallEraseDragStart, setWallEraseDragStart] = useState<{ x: number; y: number } | null>(null);
   const [wallEraseDragCurrent, setWallEraseDragCurrent] = useState<{ x: number; y: number } | null>(null);
   const [activeWallType, setActiveWallType] = useState<WallType>('normal');
@@ -7689,15 +7691,16 @@ export default function App() {
   };
 
   const handleStashSelectedToken = (zone: RoomAnnotation) => {
-    if (!selectedTokenId) return;
+    const primarySelectedId = selectedTokenIds[0] || null;
+    if (!primarySelectedId) return;
     const currentTokens = tokensRef.current || tokens;
-    const live = currentTokens.find((t) => t.id === selectedTokenId);
+    const live = currentTokens.find((t) => t.id === primarySelectedId);
     if (!live) return;
     const serialized = serializeTokenForScene(live);
-    const nextTokens = currentTokens.filter((t) => t.id !== selectedTokenId);
+    const nextTokens = currentTokens.filter((t) => t.id !== primarySelectedId);
     tokensRef.current = nextTokens;
     setTokens(nextTokens);
-    setSelectedTokenId(null);
+    setSelectedTokenIds([]);
     if (mapsDataRef.current[activeMapId]) {
       mapsDataRef.current[activeMapId].tokens = nextTokens;
     }
@@ -7956,13 +7959,21 @@ export default function App() {
       return;
     }
 
-    // Check if the click occurred on a room hotspot badge/label or token before starting hold-ping or stage drag
+    // Check if the click occurred on an anchor handle, room hotspot badge/label, or token before starting hold-ping or stage drag
+    if (isInteractingWithAnchorRef.current) {
+      return;
+    }
     let clickedNode = e.target;
     let isHotspotClick = false;
     let isTokenClick = false;
+    let isAnchorClick = false;
     while (clickedNode && clickedNode !== stage) {
       const nodeName = typeof clickedNode.name === 'function' ? clickedNode.name() : '';
       const nodeId = typeof clickedNode.id === 'function' ? clickedNode.id() : '';
+      if (nodeName === 'anchor-point-handle' || nodeName === 'anchor-point-ghost') {
+        isAnchorClick = true;
+        break;
+      }
       if (
         nodeName === 'room-hotspot' ||
         nodeId === 'room-hotspots-group' ||
@@ -7976,6 +7987,10 @@ export default function App() {
         isTokenClick = true;
       }
       clickedNode = clickedNode.getParent?.();
+    }
+
+    if (isAnchorClick) {
+      return;
     }
 
     if (isHotspotClick && tool !== 'hotspot' && tool !== 'zone' && tool !== 'polygon_zone') {
@@ -9103,6 +9118,35 @@ export default function App() {
   const handleUpdateWall = useCallback((updatedWall: WallSegment) => {
     setWalls(prev => prev.map(w => w.id === updatedWall.id ? updatedWall : w));
   }, []);
+
+  const handleAnchorUpdateWalls = useCallback((nextWalls: WallSegment[], commit?: boolean) => {
+    setWalls(nextWalls);
+    if (mapsDataRef.current[activeMapId]) {
+      mapsDataRef.current[activeMapId].walls = nextWalls;
+    }
+    if (commit) {
+      isSceneSavedRef.current = false;
+      if (socketRef.current?.connected && activeMapIdRef.current === liveMapIdRef.current) {
+        socketRef.current.emit('SYNC_STATE', { walls: nextWalls });
+      }
+    }
+  }, [activeMapId]);
+
+  const handleAnchorUpdateRoomAnnotations = useCallback((nextAnnotations: RoomAnnotation[], commit?: boolean) => {
+    roomAnnotationsRef.current = nextAnnotations;
+    setRoomAnnotations(nextAnnotations);
+    if (mapsDataRef.current[activeMapId]) {
+      mapsDataRef.current[activeMapId].roomAnnotations = nextAnnotations;
+    }
+    if (commit) {
+      isSceneSavedRef.current = false;
+      setSelectedRoomAnnotation(prev => prev ? (nextAnnotations.find(a => a.id === prev.id) || prev) : null);
+      setSelectedZoneForSidePanel(prev => prev ? (nextAnnotations.find(a => a.id === prev.id) || prev) : null);
+      if (socketRef.current?.connected && activeMapIdRef.current === liveMapIdRef.current) {
+        socketRef.current.emit('SYNC_STATE', { roomAnnotations: nextAnnotations });
+      }
+    }
+  }, [activeMapId]);
 
   const handleClearWalls = useCallback(() => {
     setWalls([]);
@@ -11457,6 +11501,53 @@ export default function App() {
                   </Group>
                 )}
               </Layer>
+
+              {/* Adobe Pen-Style Anchor Point & Segment Split Overlay */}
+              {(campaignMode === 'creator' ||
+                tool === 'wall' ||
+                tool === 'split_wall' ||
+                tool === 'erase_wall' ||
+                tool === 'hotspot' ||
+                tool === 'zone' ||
+                tool === 'polygon_zone' ||
+                Boolean(redrawingRoomZone)) && (
+                <AnchorPointOverlay
+                  walls={walls}
+                  onUpdateWalls={handleAnchorUpdateWalls}
+                  roomAnnotations={roomAnnotations}
+                  onUpdateRoomAnnotations={handleAnchorUpdateRoomAnnotations}
+                  draftPoints={currentZonePolygonPoints}
+                  onUpdateDraftPoints={setCurrentZonePolygonPoints}
+                  onCloseDraftPolygon={() => handleCompleteZonePolygon(currentZonePolygonPoints)}
+                  wallDrawStart={wallDrawStart}
+                  onUpdateWallDrawStart={setWallDrawStart}
+                  mapDimensions={mapDimensions}
+                  stageScale={stageScale}
+                  gridSize={gridSize}
+                  gridOffsetX={gridOffsetX}
+                  gridOffsetY={gridOffsetY}
+                  isSpacePressed={isSpacePressed}
+                  isDrawingActiveChain={Boolean(
+                    wallDrawStart !== null ||
+                    currentZonePolygonPoints.length > 0 ||
+                    currentPolygonPoints.length > 0
+                  )}
+                  isInteractingWithAnchorRef={isInteractingWithAnchorRef}
+                  showWalls={
+                    campaignMode === 'creator' ||
+                    tool === 'wall' ||
+                    tool === 'split_wall' ||
+                    tool === 'erase_wall'
+                  }
+                  showZones={
+                    campaignMode === 'creator' ||
+                    tool === 'hotspot' ||
+                    tool === 'zone' ||
+                    tool === 'polygon_zone' ||
+                    Boolean(redrawingRoomZone)
+                  }
+                />
+              )}
 
               {/* Tokens Layer */}
               <Layer>
@@ -14166,7 +14257,7 @@ export default function App() {
         onSpawnMonsterToken={handleSpawnMonsterToken}
         liveTokens={tokens}
         liveAnimatedFeatures={boardAnimatedFeatures}
-        selectedTokenId={selectedTokenId}
+        selectedTokenId={selectedTokenIds[0] || null}
         onDeployStagedToken={handleDeployStagedToken}
         onRecallStagedToken={handleRecallStagedToken}
         onDeployStagedEffect={handleDeployStagedEffect}
@@ -14295,7 +14386,7 @@ export default function App() {
         onBroadcastReadAloud={handleBroadcastRoomReadAloud}
         liveTokens={tokens}
         liveAnimatedFeatures={boardAnimatedFeatures}
-        selectedTokenId={selectedTokenId}
+        selectedTokenId={selectedTokenIds[0] || null}
         onDeployStagedToken={handleDeployStagedToken}
         onRecallStagedToken={handleRecallStagedToken}
         onDeployStagedEffect={handleDeployStagedEffect}
