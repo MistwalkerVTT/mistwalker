@@ -671,6 +671,7 @@ export default function App() {
   }, []);
   const [wallDrawStart, setWallDrawStart] = useState<{ x: number; y: number } | null>(null);
   const isInteractingWithAnchorRef = useRef<boolean>(false);
+  const [showAnchorPoints, setShowAnchorPoints] = useState<boolean>(true);
   const [wallEraseDragStart, setWallEraseDragStart] = useState<{ x: number; y: number } | null>(null);
   const [wallEraseDragCurrent, setWallEraseDragCurrent] = useState<{ x: number; y: number } | null>(null);
   const [activeWallType, setActiveWallType] = useState<WallType>('normal');
@@ -10655,6 +10656,8 @@ export default function App() {
                 activeMapId={activeMapId}
                 liveMapId={liveMapId}
                 onMapSwitch={handleMapSwitch}
+                showAnchorPoints={showAnchorPoints}
+                onToggleAnchorPoints={() => setShowAnchorPoints(prev => !prev)}
                 onOpenHandoutsJournal={() => {
                   setShowHandoutsJournalModal(true);
                   clearUnreadHandouts();
@@ -11502,52 +11505,46 @@ export default function App() {
                 )}
               </Layer>
 
-              {/* Adobe Pen-Style Anchor Point & Segment Split Overlay */}
-              {(campaignMode === 'creator' ||
-                tool === 'wall' ||
-                tool === 'split_wall' ||
-                tool === 'erase_wall' ||
-                tool === 'hotspot' ||
-                tool === 'zone' ||
-                tool === 'polygon_zone' ||
-                Boolean(redrawingRoomZone)) && (
-                <AnchorPointOverlay
-                  walls={walls}
-                  onUpdateWalls={handleAnchorUpdateWalls}
-                  roomAnnotations={roomAnnotations}
-                  onUpdateRoomAnnotations={handleAnchorUpdateRoomAnnotations}
-                  draftPoints={currentZonePolygonPoints}
-                  onUpdateDraftPoints={setCurrentZonePolygonPoints}
-                  onCloseDraftPolygon={() => handleCompleteZonePolygon(currentZonePolygonPoints)}
-                  wallDrawStart={wallDrawStart}
-                  onUpdateWallDrawStart={setWallDrawStart}
-                  mapDimensions={mapDimensions}
-                  stageScale={stageScale}
-                  gridSize={gridSize}
-                  gridOffsetX={gridOffsetX}
-                  gridOffsetY={gridOffsetY}
-                  isSpacePressed={isSpacePressed}
-                  isDrawingActiveChain={Boolean(
-                    wallDrawStart !== null ||
-                    currentZonePolygonPoints.length > 0 ||
-                    currentPolygonPoints.length > 0
-                  )}
-                  isInteractingWithAnchorRef={isInteractingWithAnchorRef}
-                  showWalls={
-                    campaignMode === 'creator' ||
-                    tool === 'wall' ||
-                    tool === 'split_wall' ||
-                    tool === 'erase_wall'
-                  }
-                  showZones={
-                    campaignMode === 'creator' ||
-                    tool === 'hotspot' ||
-                    tool === 'zone' ||
-                    tool === 'polygon_zone' ||
-                    Boolean(redrawingRoomZone)
-                  }
-                />
-              )}
+              {/* Adobe Pen-Style Anchor Point & Segment Split Overlay (mode-scoped & toggleable) */}
+              {(() => {
+                const isWallAnchorMode =
+                  tool === 'wall' || tool === 'split_wall' || tool === 'erase_wall';
+                const isZoneAnchorMode =
+                  tool === 'hotspot' ||
+                  tool === 'zone' ||
+                  tool === 'polygon_zone' ||
+                  Boolean(redrawingRoomZone);
+                if (!showAnchorPoints || (!isWallAnchorMode && !isZoneAnchorMode)) {
+                  return null;
+                }
+                return (
+                  <AnchorPointOverlay
+                    walls={walls}
+                    onUpdateWalls={handleAnchorUpdateWalls}
+                    roomAnnotations={roomAnnotations}
+                    onUpdateRoomAnnotations={handleAnchorUpdateRoomAnnotations}
+                    draftPoints={isZoneAnchorMode ? currentZonePolygonPoints : []}
+                    onUpdateDraftPoints={setCurrentZonePolygonPoints}
+                    onCloseDraftPolygon={() => handleCompleteZonePolygon(currentZonePolygonPoints)}
+                    wallDrawStart={isWallAnchorMode ? wallDrawStart : null}
+                    onUpdateWallDrawStart={setWallDrawStart}
+                    mapDimensions={mapDimensions}
+                    stageScale={stageScale}
+                    gridSize={gridSize}
+                    gridOffsetX={gridOffsetX}
+                    gridOffsetY={gridOffsetY}
+                    isSpacePressed={isSpacePressed}
+                    isDrawingActiveChain={Boolean(
+                      (isWallAnchorMode && wallDrawStart !== null) ||
+                      (isZoneAnchorMode && currentZonePolygonPoints.length > 0) ||
+                      currentPolygonPoints.length > 0
+                    )}
+                    isInteractingWithAnchorRef={isInteractingWithAnchorRef}
+                    showWalls={isWallAnchorMode}
+                    showZones={isZoneAnchorMode}
+                  />
+                );
+              })()}
 
               {/* Tokens Layer */}
               <Layer>

@@ -64,6 +64,8 @@ interface MainCampaignBarProps {
   activeMapId?: 'DM1' | 'DM2' | 'DM3';
   liveMapId?: 'DM1' | 'DM2' | 'DM3';
   onMapSwitch?: (id: 'DM1' | 'DM2' | 'DM3') => void;
+  showAnchorPoints?: boolean;
+  onToggleAnchorPoints?: () => void;
 }
 
 /** Small vertical divider between logical groups */
@@ -180,7 +182,9 @@ export const MainCampaignBar: React.FC<MainCampaignBarProps> = React.memo(({
   setTool,
   activeMapId,
   liveMapId,
-  onMapSwitch
+  onMapSwitch,
+  showAnchorPoints = true,
+  onToggleAnchorPoints
 }) => {
   // Find active campaign name
   const activeCampaign = campaigns.find(c => c.campaignId === activeSceneInfo?.campaignId);
@@ -339,6 +343,46 @@ export const MainCampaignBar: React.FC<MainCampaignBarProps> = React.memo(({
               <Pentagon className="w-3.5 h-3.5" />
               <span>Rooms</span>
             </button>
+            {onToggleAnchorPoints && (
+              <>
+                <div className="w-px h-4 bg-zinc-700/80 mx-0.5 shrink-0" />
+                <button
+                  id="btn-bar-toggle-anchors"
+                  onClick={onToggleAnchorPoints}
+                  aria-pressed={showAnchorPoints}
+                  className={`px-2 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 transition-all cursor-pointer ${
+                    showAnchorPoints
+                      ? 'bg-sky-500/20 text-sky-300 ring-1 ring-sky-400/50 shadow-sm'
+                      : 'text-zinc-500 hover:text-zinc-300 hover:bg-zinc-800/60'
+                  }`}
+                  title={
+                    showAnchorPoints
+                      ? 'Anchor Points ON (Click to hide corner handles & + edge-splitting in Walls / Rooms modes)'
+                      : 'Anchor Points OFF (Click to show movable corner handles & + edge-splitting in Walls / Rooms modes)'
+                  }
+                >
+                  <svg
+                    viewBox="0 0 16 16"
+                    className="w-3.5 h-3.5 shrink-0"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.6"
+                  >
+                    <line x1="1.5" y1="8" x2="5" y2="8" />
+                    <line x1="11" y1="8" x2="14.5" y2="8" />
+                    <rect
+                      x="5"
+                      y="5"
+                      width="6"
+                      height="6"
+                      rx="0.8"
+                      fill={showAnchorPoints ? 'currentColor' : 'none'}
+                    />
+                  </svg>
+                  <span>Anchors</span>
+                </button>
+              </>
+            )}
           </div>
         )}
       </div>
