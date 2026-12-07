@@ -41,6 +41,7 @@ export interface ActiveWildShapeState {
   originalAc: number;
   originalSpeed: string;
   originalWalkSpeedFt: number;
+  originalRace?: string;
   beastFormId: string;
   beastName: string;
   tempHpGranted: number;
@@ -138,13 +139,37 @@ export const DEFAULT_GAIAH_KNOWN_FORM_IDS: string[] = [
   'form_giant_badger'
 ];
 
+export const DEFAULT_RUM_KNOWN_FORM_IDS: string[] = [
+  'form_giant_eagle',
+  'form_reef_shark',
+  'form_octopus'
+];
+
+export function isRumDruidCharacter(nameOrId?: string | null): boolean {
+  if (!nameOrId) return false;
+  const lower = nameOrId.toLowerCase().trim();
+  return (
+    lower === 'rum' ||
+    lower.startsWith('rum ') ||
+    lower.includes('rumble') ||
+    lower.includes('char_rum_coastal_crusher')
+  );
+}
+
 const KNOWN_FORMS_STORAGE_KEY = 'mistwalker_gaiah_known_wild_shapes_v1';
 
-export function loadKnownWildShapeFormIds(): string[] {
-  if (typeof window === 'undefined') return [...DEFAULT_GAIAH_KNOWN_FORM_IDS];
+export function loadKnownWildShapeFormIds(
+  storageSuffix?: string,
+  fallbackDefaults?: string[]
+): string[] {
+  const defaults = fallbackDefaults && fallbackDefaults.length > 0
+    ? fallbackDefaults
+    : DEFAULT_GAIAH_KNOWN_FORM_IDS;
+  if (typeof window === 'undefined') return [...defaults];
+  const key = storageSuffix ? `${KNOWN_FORMS_STORAGE_KEY}_${storageSuffix}` : KNOWN_FORMS_STORAGE_KEY;
   try {
-    const raw = localStorage.getItem(KNOWN_FORMS_STORAGE_KEY);
-    if (!raw) return [...DEFAULT_GAIAH_KNOWN_FORM_IDS];
+    const raw = localStorage.getItem(key);
+    if (!raw) return [...defaults];
     const parsed = JSON.parse(raw);
     if (Array.isArray(parsed) && parsed.length > 0) {
       const valid = parsed.filter(id =>
@@ -155,13 +180,14 @@ export function loadKnownWildShapeFormIds(): string[] {
   } catch {
     // Ignore storage error
   }
-  return [...DEFAULT_GAIAH_KNOWN_FORM_IDS];
+  return [...defaults];
 }
 
-export function saveKnownWildShapeFormIds(ids: string[]): void {
+export function saveKnownWildShapeFormIds(ids: string[], storageSuffix?: string): void {
   if (typeof window === 'undefined') return;
+  const key = storageSuffix ? `${KNOWN_FORMS_STORAGE_KEY}_${storageSuffix}` : KNOWN_FORMS_STORAGE_KEY;
   try {
-    localStorage.setItem(KNOWN_FORMS_STORAGE_KEY, JSON.stringify(ids));
+    localStorage.setItem(key, JSON.stringify(ids));
   } catch {
     // Ignore storage error
   }
@@ -599,7 +625,7 @@ export const GAIAH_WILD_SHAPE_FORMS: WildShapeBeastForm[] = [
     crNum: 0,
     size: 'Small',
     sizeMultiplier: 1,
-    avatarUrl: 'https://www.dndbeyond.com/avatars/30783/698/638062015886859442.png',
+    avatarUrl: '/assets/tokens/osmorton/rum_ws_octopus.jpg',
     speed: '5 ft., swim 30 ft.',
     walkSpeedFt: 5,
     swimSpeedFt: 30,
@@ -1015,6 +1041,46 @@ export const GAIAH_WILD_SHAPE_FORMS: WildShapeBeastForm[] = [
     description: 'Aquatic ambush predator that clamps onto targets, automatically grappling and restraining them.'
   },
   {
+    id: 'form_reef_shark',
+    name: 'Reef Shark',
+    cr: '1/2',
+    crNum: 0.5,
+    size: 'Medium',
+    sizeMultiplier: 1,
+    avatarUrl: '/assets/tokens/osmorton/rum_ws_reef_shark.jpg',
+    speed: 'swim 40 ft.',
+    walkSpeedFt: 5,
+    swimSpeedFt: 40,
+    senses: 'Blindsight 30 ft.',
+    minLevel: 4,
+    tacticalRole: 'Coastal aquatic striker; Pack Tactics; Blindsight 30 ft.',
+    baseAc: 12,
+    nativeHp: 22,
+    stats: { str: 14, dex: 13, con: 13, int: 10, wis: 18, cha: 12 },
+    traits: [
+      { name: 'Pack Tactics', description: 'Advantage on an attack roll against a creature if at least one of the shark\'s allies is within 5 ft. of the creature and the ally isn\'t incapacitated.' },
+      { name: 'Water Breathing', description: 'The shark can breathe only underwater.' }
+    ],
+    attacks: [
+      {
+        id: 'ws-reef-shark-bite',
+        name: 'Bite',
+        category: 'attacks',
+        type: 'action',
+        subCategory: 'weapon',
+        isAttack: true,
+        sourceLabel: 'Wild Shape (Reef Shark)',
+        hitBonus: '+4',
+        damageFormula: '1d8 + 2',
+        damageType: 'piercing',
+        rangeFt: 5,
+        jb2aAssetId: 'attack_bite',
+        description: 'Melee Weapon Attack: +4 to hit, reach 5 ft., one target. Hit: 6 (1d8 + 2) piercing damage.'
+      }
+    ],
+    description: 'Swift coastal reef predator with 40 ft. swim speed, 30 ft. blindsight, and Pack Tactics advantage.'
+  },
+  {
     id: 'form_warhorse',
     name: 'Warhorse',
     cr: '1/2',
@@ -1260,7 +1326,7 @@ export const GAIAH_WILD_SHAPE_FORMS: WildShapeBeastForm[] = [
     crNum: 1,
     size: 'Large',
     sizeMultiplier: 2,
-    avatarUrl: 'https://www.dndbeyond.com/avatars/16/535/636376331788287090.jpeg',
+    avatarUrl: '/assets/tokens/osmorton/rum_ws_giant_eagle.jpg',
     speed: '10 ft., fly 80 ft.',
     walkSpeedFt: 10,
     flySpeedFt: 80,

@@ -40,6 +40,11 @@ interface WildShapeModalProps {
   activeWildShape?: ActiveWildShapeState | null;
   druidLevel?: number;
   wisModifier?: number;
+  characterName?: string;
+  druidSubclass?: string;
+  characterRace?: string;
+  defaultKnownFormIds?: string[];
+  storageKey?: string;
 }
 
 type ModalTab = 'known' | 'catalog' | 'matrix';
@@ -51,19 +56,36 @@ export const WildShapeModal: React.FC<WildShapeModalProps> = ({
   onRevertForm,
   activeWildShape,
   druidLevel = 6,
-  wisModifier = 4
+  wisModifier = 4,
+  characterName = "G'aiah",
+  druidSubclass = 'Circle of the Moon',
+  characterRace = 'Wood Elf',
+  defaultKnownFormIds,
+  storageKey
 }) => {
+  const resolvedDefaults = useMemo(
+    () => (defaultKnownFormIds && defaultKnownFormIds.length > 0 ? defaultKnownFormIds : DEFAULT_GAIAH_KNOWN_FORM_IDS),
+    [defaultKnownFormIds]
+  );
   const [activeTab, setActiveTab] = useState<ModalTab>('known');
-  const [knownFormIds, setKnownFormIds] = useState<string[]>(() => loadKnownWildShapeFormIds());
+  const [knownFormIds, setKnownFormIds] = useState<string[]>(() =>
+    loadKnownWildShapeFormIds(storageKey, resolvedDefaults)
+  );
   const [effectiveLevel, setEffectiveLevel] = useState<number>(druidLevel || 6);
   const [selectedFormId, setSelectedFormId] = useState<string>(
-    activeWildShape?.beastFormId || DEFAULT_GAIAH_KNOWN_FORM_IDS[0]
+    activeWildShape?.beastFormId || resolvedDefaults[0]
   );
   const [radiantEnabled, setRadiantEnabled] = useState<boolean>(true);
   const [crFilter, setCrFilter] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [showLockedForms, setShowLockedForms] = useState<boolean>(true);
   const [pendingSwapInFormId, setPendingSwapInFormId] = useState<string | null>(null);
+
+  useEffect(() => {
+    const loaded = loadKnownWildShapeFormIds(storageKey, resolvedDefaults);
+    setKnownFormIds(loaded);
+    setSelectedFormId(activeWildShape?.beastFormId || loaded[0] || resolvedDefaults[0]);
+  }, [storageKey, resolvedDefaults, activeWildShape?.beastFormId]);
 
   useEffect(() => {
     if (druidLevel && druidLevel >= 2) {
@@ -123,7 +145,7 @@ export const WildShapeModal: React.FC<WildShapeModalProps> = ({
 
   const updateKnownForms = (nextIds: string[]) => {
     setKnownFormIds(nextIds);
-    saveKnownWildShapeFormIds(nextIds);
+    saveKnownWildShapeFormIds(nextIds, storageKey);
   };
 
   const handleToggleKnownForm = (form: WildShapeBeastForm) => {
@@ -152,9 +174,9 @@ export const WildShapeModal: React.FC<WildShapeModalProps> = ({
   };
 
   const handleResetDefaultKnownForms = () => {
-    updateKnownForms([...DEFAULT_GAIAH_KNOWN_FORM_IDS]);
+    updateKnownForms([...resolvedDefaults]);
     setPendingSwapInFormId(null);
-    setSelectedFormId(DEFAULT_GAIAH_KNOWN_FORM_IDS[0]);
+    setSelectedFormId(resolvedDefaults[0]);
   };
 
   const pendingSwapForm = pendingSwapInFormId
@@ -182,7 +204,7 @@ export const WildShapeModal: React.FC<WildShapeModalProps> = ({
             <div>
               <div className="flex items-center gap-2 flex-wrap">
                 <h2 className="text-base sm:text-lg font-bold text-white font-mono flex items-center gap-2">
-                  <span>G&apos;aiah • Wild Shape (Circle of the Moon)</span>
+                  <span>{characterName} • Wild Shape ({druidSubclass})</span>
                 </h2>
                 <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-500/50 text-emerald-300 text-[10px] font-mono font-bold">
                   2024 PHB Rules
@@ -301,7 +323,7 @@ export const WildShapeModal: React.FC<WildShapeModalProps> = ({
                 }}
                 className="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 font-mono text-xs font-bold transition-all cursor-pointer shadow-md shadow-amber-500/30 flex items-center gap-1.5"
               >
-                <span>Transform Back to Wood Elf</span>
+                <span>Transform Back to {characterRace}</span>
               </button>
             )}
           </div>

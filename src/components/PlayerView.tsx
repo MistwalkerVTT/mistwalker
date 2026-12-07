@@ -133,7 +133,13 @@ import type { PlayerCharacterChoiceItem } from './PlayerCharacterSelectModal';
 import { PlayerHeroDock } from './PlayerHeroDock';
 import { useMartialDamageRiders } from '../hooks/useMartialDamageRiders';
 import { CombatDicePromptModal, PendingCombatRoll, RollAdvantageMode } from './CombatDicePromptModal';
-import { WildShapeBeastForm, ActiveWildShapeState, GAIAH_WILD_SHAPE_FORMS } from '../types/wildShape';
+import {
+  WildShapeBeastForm,
+  ActiveWildShapeState,
+  GAIAH_WILD_SHAPE_FORMS,
+  DEFAULT_RUM_KNOWN_FORM_IDS,
+  isRumDruidCharacter
+} from '../types/wildShape';
 import { DndRuleInspectionModal } from './DndRuleInspectionModal';
 import { canTokenHaveHalo } from '../effects/db/tokenFxMap';
 import { DndRuleEntry, lookupDndRuleDetails } from '../data/dndRulesCompendium';
@@ -1818,8 +1824,9 @@ const buildFallbackHudData = (token: Token, stats: any, customChars?: Character[
     })(),
     resources: [],
     canWildShape: Boolean(
-      (token.name && (token.name.toLowerCase().includes("g'aiah") || token.name.toLowerCase().includes("gaiah"))) ||
-      (matchedChar?.name && (matchedChar.name.toLowerCase().includes("g'aiah") || matchedChar.name.toLowerCase().includes("gaiah"))) ||
+      (token.name && (token.name.toLowerCase().includes("g'aiah") || token.name.toLowerCase().includes("gaiah") || isRumDruidCharacter(token.name))) ||
+      (matchedChar?.name && (matchedChar.name.toLowerCase().includes("g'aiah") || matchedChar.name.toLowerCase().includes("gaiah") || isRumDruidCharacter(matchedChar.name))) ||
+      isRumDruidCharacter((token as any).characterId) ||
       (matchedChar?.classLevel && matchedChar.classLevel.toLowerCase().includes("druid"))
     ),
     hasBookOfExaltedDeeds: Boolean(
@@ -6160,17 +6167,31 @@ export default function PlayerView() {
     });
   }, [hudCharacterData, claimedToken, selectedDicePreset, gridSize]);
 
-  // Wild Shape Transform & Revert Handlers for Druids (e.g. G'aiah)
+  // Wild Shape Transform & Revert Handlers for Druids (e.g. G'aiah, Rum)
   const handleTransformWildShape = useCallback((form: WildShapeBeastForm, effectiveDruidLevel?: number) => {
     if (!claimedToken) {
       toast.error('No character token claimed on board.');
       return;
     }
 
-    const druidLevel = effectiveDruidLevel || hudCharacterData?.totalLevel || 6;
+    const baseName = (activeWildShape?.originalName || claimedToken.name || "G'aiah")
+      .replace(/\s*\([^)]*\)\s*$/, '')
+      .trim();
+    const isRum =
+      isRumDruidCharacter(baseName) ||
+      isRumDruidCharacter(claimedToken.name) ||
+      isRumDruidCharacter((claimedToken as any).characterId);
+    const druidLevel = effectiveDruidLevel || hudCharacterData?.totalLevel || (isRum ? 8 : 6);
     const wisModifier = 4;
-    const tempHpGranted = druidLevel >= 3 ? druidLevel * 3 : 2; // 2024 Circle of the Moon: 3 x Druid Level (18 THP at Lv 6)
-    const calculatedAc = Math.max(form.baseAc, 13 + wisModifier); // 17 AC
+    const tempHpGranted = isRum
+      ? druidLevel
+      : druidLevel >= 3
+        ? druidLevel * 3
+        : 2;
+    const calculatedAc = isRum ? form.baseAc : Math.max(form.baseAc, 13 + wisModifier);
+    const originalRace = isRum
+      ? 'Awakened Polar Bear'
+      : hudCharacterData?.race || 'Wood Elf';
 
     // Save previous state for revert
     const prevState: ActiveWildShapeState = activeWildShape
@@ -6182,50 +6203,56 @@ export default function PlayerView() {
           startedAt: Date.now()
         }
       : {
-          originalName: (claimedToken.name || "G'aiah").replace(/\s*\([^)]*\)\s*$/, '').trim(),
+          originalName: baseName,
           originalAvatarUrl: claimedToken.url || claimedToken.avatarUrl || getCharacterTokenUrl(claimedToken.name),
-          originalSize: claimedToken.size || 1,
-          originalAc: claimedToken.ac || 12,
-          originalSpeed: hudCharacterData?.speed || '35 ft.',
-          originalWalkSpeedFt: hudCharacterData?.walkSpeedFt || 35,
+          originalSize: claimedToken.size || (isRum ? 2 : 1),
+          originalAc: claimedToken.ac || (isRum ? 14 : 12),
+          originalSpeed: hudCharacterData?.speed || (isRum ? '40 ft., swim 30 ft.' : '35 ft.'),
+          originalWalkSpeedFt: hudCharacterData?.walkSpeedFt || (isRum ? 40 : 35),
+          originalRace,
           beastFormId: form.id,
           beastName: form.name,
           tempHpGranted,
           startedAt: Date.now(),
-          durationHours: 3,
-          canRadiantStrikes: true
+          durationHours: Math.max(1, Math.floor(druidLevel / 2)),
+          canRadiantStrikes: !isRum
         };
     activeWildShapeRef.current = prevState;
     setActiveWildShape(prevState);
 
-    // Minimize modal & collapse HUD tray so G'aiah can watch her transformation on the board
+    // Minimize modal & collapse HUD tray so the player watches their transformation on the board
     setShowWildShapeModal(false);
     setHudCollapseTick(t => t + 1);
 
     // 1. Play Druid Bloom / Nature Swirl SFX
     soundCatalog.play('druid_bloom', 1.0);
 
-    // 2. Spawn Nature Transformation Effect on Token position
+    // 2. Spawn Wild Shape Transformation Animation locked to Token (synced to DM & Player views)
     const tokenRadius = ((claimedToken.size || 1) * gridSize) / 2;
     const burstEffect: VttEffectInstance = {
       id: `eff_ws_${Date.now()}`,
       name: 'Wild Shape Transformation',
-      label: 'Druid Wild Shape Bloom',
-      assetKey: 'druidcraft',
-      videoUrl: '/jb2a/Library/Generic/Nature/PlantGrowthRing02_01_Regular_GreenRed_500x500.webm',
-      thumbUrl: '/jb2a/Library/Generic/Nature/PlantGrowthRing02_01_Regular_GreenRed_Thumb.webp',
+      label: form.name,
+      assetKey: isRum ? 'wildshape_coastal' : 'wildshape_transform',
+      videoUrl: isRum
+        ? '/jb2a/Library/Generic/Cast/CastWater02_01_Regular_Blue_400x400.webm'
+        : '/jb2a/Library/Generic/Nature/PlantGrowthRing02_01_Regular_GreenRed_500x500.webm',
+      thumbUrl: isRum
+        ? '/jb2a/Library/Generic/Cast/CastWater02_01_Regular_Blue_Thumb.webp'
+        : '/jb2a/Library/Generic/Nature/PlantGrowthRing02_01_Regular_GreenRed_Thumb.webp',
       paradigm: 'aura',
+      attachedTokenId: claimedToken.id,
       x: claimedToken.x + tokenRadius,
       y: claimedToken.y + tokenRadius,
-      sizeFt: form.sizeMultiplier * 10,
+      sizeFt: Math.max(10, form.sizeMultiplier * 10),
       rotation: 0,
       opacity: 1.0,
       blendMode: 'screen',
       isPersistent: false,
       loop: false,
-      durationMs: 3500,
+      durationMs: 1650,
       soundKey: 'druid_bloom',
-            castTime: Date.now()
+      castTime: Date.now()
     };
     setEffects(prev => [...prev, burstEffect]);
     if (socketRef.current?.connected) {
@@ -6271,29 +6298,40 @@ export default function PlayerView() {
       return;
     }
 
+    const isRum =
+      isRumDruidCharacter(activeWildShape.originalName) ||
+      isRumDruidCharacter(claimedToken.name) ||
+      isRumDruidCharacter((claimedToken as any).characterId);
+    const restoredRace = activeWildShape.originalRace || (isRum ? 'Awakened Polar Bear' : 'Wood Elf');
+
     soundCatalog.play('nature_rustle', 0.8);
 
-    // Spawn reverting swirl
+    // Spawn reverting Wild Shape transformation animation (synced to DM & Player views)
     const tokenRadius = ((claimedToken.size || 1) * gridSize) / 2;
     const revertEffect: VttEffectInstance = {
       id: `eff_revert_${Date.now()}`,
       name: 'Revert Wild Shape',
-      label: 'Druid Shape Reversion',
-      assetKey: 'druidcraft',
-      videoUrl: '/jb2a/Library/Generic/Nature/PlantGrowthRing02_01_Regular_GreenRed_500x500.webm',
-      thumbUrl: '/jb2a/Library/Generic/Nature/PlantGrowthRing02_01_Regular_GreenRed_Thumb.webp',
+      label: restoredRace,
+      assetKey: 'wildshape_revert',
+      videoUrl: isRum
+        ? '/jb2a/Library/Generic/Cast/CastWater02_01_Regular_Blue_400x400.webm'
+        : '/jb2a/Library/Generic/Nature/PlantGrowthRing02_01_Regular_GreenRed_500x500.webm',
+      thumbUrl: isRum
+        ? '/jb2a/Library/Generic/Cast/CastWater02_01_Regular_Blue_Thumb.webp'
+        : '/jb2a/Library/Generic/Nature/PlantGrowthRing02_01_Regular_GreenRed_Thumb.webp',
       paradigm: 'aura',
+      attachedTokenId: claimedToken.id,
       x: claimedToken.x + tokenRadius,
       y: claimedToken.y + tokenRadius,
-      sizeFt: 10,
+      sizeFt: Math.max(10, (activeWildShape.originalSize || 1) * 10),
       rotation: 0,
-      opacity: 0.9,
+      opacity: 0.95,
       blendMode: 'screen',
       isPersistent: false,
       loop: false,
-      durationMs: 3000,
+      durationMs: 1650,
       soundKey: 'nature_rustle',
-            castTime: Date.now()
+      castTime: Date.now()
     };
     setEffects(prev => [...prev, revertEffect]);
     if (socketRef.current?.connected) {
@@ -6329,8 +6367,8 @@ export default function PlayerView() {
     activeWildShapeRef.current = null;
     setActiveWildShape(null);
 
-    toast.success(`Reverted from ${revertedBeastName} back to Wood Elf!`, {
-      description: `Normal stats, token size, and humanoid form restored.`
+    toast.success(`Reverted from ${revertedBeastName} back to ${restoredRace}!`, {
+      description: `Normal stats, token size, and true form restored.`
     });
   }, [claimedToken, activeWildShape, gridSize, handleUpdateToken]);
 
@@ -11221,19 +11259,31 @@ export default function PlayerView() {
       {/* ========================================================= */}
       {/* Druid Wild Shape Modal (Circle of the Moon)               */}
       {/* ========================================================= */}
-      {showWildShapeModal && (
-        <React.Suspense fallback={null}>
-          <WildShapeModal
-            isOpen={showWildShapeModal}
-            onClose={() => setShowWildShapeModal(false)}
-            onSelectForm={handleTransformWildShape}
-            onRevertForm={handleRevertWildShape}
-            activeWildShape={activeWildShape}
-            druidLevel={hudCharacterData?.totalLevel || 6}
-            wisModifier={4}
-          />
-        </React.Suspense>
-      )}
+      {showWildShapeModal && (() => {
+        const isRum =
+          isRumDruidCharacter(activeWildShape?.originalName) ||
+          isRumDruidCharacter(claimedToken?.name) ||
+          isRumDruidCharacter((claimedToken as any)?.characterId) ||
+          isRumDruidCharacter(hudCharacterData?.name);
+        return (
+          <React.Suspense fallback={null}>
+            <WildShapeModal
+              isOpen={showWildShapeModal}
+              onClose={() => setShowWildShapeModal(false)}
+              onSelectForm={handleTransformWildShape}
+              onRevertForm={handleRevertWildShape}
+              activeWildShape={activeWildShape}
+              druidLevel={hudCharacterData?.totalLevel || (isRum ? 8 : 6)}
+              wisModifier={4}
+              characterName={isRum ? 'Rum ("Rumble")' : (activeWildShape?.originalName || hudCharacterData?.name || "G'aiah")}
+              druidSubclass={isRum ? 'Circle of the Land: Coast' : 'Circle of the Moon'}
+              characterRace={isRum ? 'Awakened Polar Bear' : (hudCharacterData?.race || 'Wood Elf')}
+              defaultKnownFormIds={isRum ? DEFAULT_RUM_KNOWN_FORM_IDS : undefined}
+              storageKey={isRum ? 'rum' : undefined}
+            />
+          </React.Suspense>
+        );
+      })()}
 
       {/* ========================================================= */}
       {/* Player Station Mode Modal (Digital TV Table / Remote)     */}

@@ -127,6 +127,244 @@ function resolveAttachedToken(
 }
 
 
+const isWildShapeGpuEffect = (effect?: VttEffectInstance): boolean => {
+  if (!effect || effect.isPersistent || effect.loop) return false;
+  const key = (effect.assetKey || '').toLowerCase();
+  const name = (effect.name || '').toLowerCase();
+  return (
+    key === 'wildshape_transform' ||
+    key === 'wildshape_coastal' ||
+    key === 'wildshape_revert' ||
+    name.includes('wild shape transformation') ||
+    name.includes('revert wild shape')
+  );
+};
+
+const WILDSHAPE_MOTE_VECTORS = [
+  { cos: 1, sin: 0, size: 0.068, delay: 0 },
+  { cos: 0.866, sin: 0.5, size: 0.052, delay: 40 },
+  { cos: 0.5, sin: 0.866, size: 0.064, delay: 20 },
+  { cos: 0, sin: 1, size: 0.056, delay: 65 },
+  { cos: -0.5, sin: 0.866, size: 0.068, delay: 30 },
+  { cos: -0.866, sin: 0.5, size: 0.05, delay: 80 },
+  { cos: -1, sin: 0, size: 0.064, delay: 15 },
+  { cos: -0.866, sin: -0.5, size: 0.054, delay: 55 },
+  { cos: -0.5, sin: -0.866, size: 0.066, delay: 25 },
+  { cos: 0, sin: -1, size: 0.056, delay: 75 },
+  { cos: 0.5, sin: -0.866, size: 0.062, delay: 35 },
+  { cos: 0.866, sin: -0.5, size: 0.05, delay: 60 }
+];
+
+const WildShapeGpuEffect: React.FC<{
+  effect: VttEffectInstance;
+  posX: number;
+  posY: number;
+  diameter: number;
+  onComplete: (effect: VttEffectInstance) => void;
+}> = React.memo(({ effect, posX, posY, diameter, onComplete }) => {
+  const key = (effect.assetKey || '').toLowerCase();
+  const isRevert = key === 'wildshape_revert' || (effect.name || '').toLowerCase().includes('revert');
+  const isCoastal =
+    key === 'wildshape_coastal' ||
+    (effect.label || '').toLowerCase().includes('coast') ||
+    (effect.label || '').toLowerCase().includes('eagle') ||
+    (effect.label || '').toLowerCase().includes('shark') ||
+    (effect.label || '').toLowerCase().includes('octopus') ||
+    (effect.label || '').toLowerCase().includes('rum') ||
+    (effect.label || '').toLowerCase().includes('polar bear');
+
+  const palette = isCoastal
+    ? {
+        core: 'rgba(240, 249, 255, 0.98)',
+        inner: 'rgba(56, 189, 248, 0.86)',
+        mid: 'rgba(20, 184, 166, 0.62)',
+        outer: 'rgba(14, 116, 144, 0.34)',
+        ring: '#38bdf8',
+        ringAccent: '#99f6e4',
+        mote: '#bae6fd',
+        badgeBg: 'rgba(8, 47, 73, 0.92)',
+        badgeBorder: 'rgba(56, 189, 248, 0.85)',
+        badgeText: '#e0f2fe'
+      }
+    : {
+        core: 'rgba(247, 254, 231, 0.98)',
+        inner: 'rgba(52, 211, 153, 0.86)',
+        mid: 'rgba(16, 185, 129, 0.62)',
+        outer: 'rgba(6, 95, 70, 0.34)',
+        ring: '#34d399',
+        ringAccent: '#bef264',
+        mote: '#a7f3d0',
+        badgeBg: 'rgba(6, 78, 59, 0.92)',
+        badgeBorder: 'rgba(52, 211, 153, 0.85)',
+        badgeText: '#ecfdf5'
+      };
+
+  const effectDiameter = Math.max(diameter * 1.15, 190);
+  const radius = effectDiameter * 0.5;
+  const totalDurationMs = 1580;
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      onComplete(effect);
+    }, totalDurationMs);
+    return () => window.clearTimeout(timer);
+  }, [effect, onComplete, totalDurationMs]);
+
+  const cleanBadge = (effect.label || (isRevert ? 'True Form Restored' : 'Wild Shape')).trim();
+
+  return (
+    <div
+      data-wildshape-fx={isRevert ? 'revert' : isCoastal ? 'coastal' : 'nature'}
+      style={{
+        position: 'absolute',
+        left: `${posX}px`,
+        top: `${posY}px`,
+        width: `${effectDiameter}px`,
+        height: `${effectDiameter}px`,
+        transform: 'translate3d(-50%, -50%, 0)',
+        pointerEvents: 'none',
+        contain: 'layout style',
+        zIndex: 60
+      }}
+    >
+      {/* Layer 1: Primary swirling primal vortex (CW) */}
+      <div
+        className="misty-gpu-layer wildshape-vortex-cw"
+        style={{
+          borderRadius: '50%',
+          background: [
+            `radial-gradient(circle at 34% 34%, ${palette.inner} 0%, ${palette.mid} 38%, transparent 68%)`,
+            `radial-gradient(circle at 68% 64%, ${palette.mid} 0%, ${palette.outer} 44%, transparent 74%)`,
+            `radial-gradient(circle at 50% 50%, ${palette.inner} 0%, ${palette.outer} 52%, transparent 78%)`
+          ].join(', ')
+        }}
+      />
+
+      {/* Layer 2: Counter-rotating spirit mist (CCW) */}
+      <div
+        className="misty-gpu-layer wildshape-vortex-ccw"
+        style={{
+          borderRadius: '50%',
+          background: [
+            `radial-gradient(ellipse 68% 44% at 62% 32%, ${palette.inner} 0%, transparent 65%)`,
+            `radial-gradient(ellipse 52% 70% at 32% 66%, ${palette.mid} 0%, transparent 68%)`,
+            `radial-gradient(circle at 50% 50%, transparent 30%, ${palette.outer} 56%, transparent 80%)`
+          ].join(', ')
+        }}
+      />
+
+      {/* Layer 3: Expanding shockwave ring */}
+      <div
+        className="misty-gpu-layer wildshape-shockwave"
+        style={{
+          borderRadius: '50%',
+          border: `3px solid ${palette.ring}`,
+          boxShadow: `0 0 22px 4px ${palette.inner}, inset 0 0 18px 2px ${palette.mid}`
+        }}
+      />
+
+      {/* Layer 4: Concentric Druidic Transmutation Rune Circle */}
+      <svg
+        viewBox="0 0 100 100"
+        className="misty-gpu-layer wildshape-rune-ring"
+        style={{ width: '100%', height: '100%', overflow: 'visible' }}
+      >
+        <circle
+          cx="50"
+          cy="50"
+          r="42"
+          fill="none"
+          stroke={palette.ring}
+          strokeWidth="1.8"
+          strokeDasharray="10 4 2 4"
+          strokeLinecap="round"
+          opacity="0.95"
+        />
+        <circle
+          cx="50"
+          cy="50"
+          r="31"
+          fill="none"
+          stroke={palette.ringAccent}
+          strokeWidth="1.3"
+          strokeDasharray="6 6"
+          strokeLinecap="round"
+          opacity="0.88"
+        />
+        {[0, 45, 90, 135, 180, 225, 270, 315].map((deg) => (
+          <polygon
+            key={deg}
+            points="50,3 52.4,8.2 50,11.5 47.6,8.2"
+            fill={deg % 90 === 0 ? palette.core : palette.ringAccent}
+            transform={`rotate(${deg} 50 50)`}
+            opacity="0.92"
+          />
+        ))}
+      </svg>
+
+      {/* Layer 5: Peak luminous morph flash right as token portrait & size swap */}
+      <div
+        className="misty-gpu-layer wildshape-morph-flash"
+        style={{
+          borderRadius: '50%',
+          background: `radial-gradient(circle at 50% 50%, ${palette.core} 0%, ${palette.inner} 32%, ${palette.mid} 56%, transparent 76%)`
+        }}
+      />
+
+      {/* Layer 6: 12 Radial primal spirit / sea-spray motes */}
+      {WILDSHAPE_MOTE_VECTORS.map((m, idx) => {
+        const startR = isRevert ? radius * 0.62 : radius * 0.16;
+        const midR1 = isRevert ? radius * 0.34 : radius * 0.52;
+        const midR2 = isRevert ? radius * 0.72 : radius * 0.86;
+        const endR = radius * 1.12;
+        const motePx = Math.max(5, effectDiameter * m.size);
+        const moteStyle = {
+          width: `${motePx}px`,
+          height: `${motePx}px`,
+          marginLeft: `${-motePx / 2}px`,
+          marginTop: `${-motePx / 2}px`,
+          background: `radial-gradient(circle, ${palette.core} 0%, ${palette.mote} 45%, transparent 78%)`,
+          '--mx0': `${(m.cos * startR).toFixed(1)}px`,
+          '--my0': `${(m.sin * startR).toFixed(1)}px`,
+          '--mx1': `${(m.cos * midR1).toFixed(1)}px`,
+          '--my1': `${(m.sin * midR1).toFixed(1)}px`,
+          '--mx2': `${(m.cos * midR2).toFixed(1)}px`,
+          '--my2': `${(m.sin * midR2).toFixed(1)}px`,
+          '--mx3': `${(m.cos * endR).toFixed(1)}px`,
+          '--my3': `${(m.sin * endR).toFixed(1)}px`,
+          '--mdur': '1250ms',
+          '--mdel': `${m.delay}ms`
+        } as React.CSSProperties;
+        return <div key={idx} className="misty-mote" style={moteStyle} />;
+      })}
+
+      {/* Layer 7: Floating Wild Shape Form Callout */}
+      <div
+        className="wildshape-callout"
+        style={{
+          position: 'absolute',
+          left: '50%',
+          top: '6%',
+          whiteSpace: 'nowrap',
+          padding: '4px 12px',
+          borderRadius: '9999px',
+          background: palette.badgeBg,
+          border: `1.5px solid ${palette.badgeBorder}`,
+          color: palette.badgeText,
+          fontSize: '12px',
+          fontWeight: 800,
+          fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+          letterSpacing: '0.06em',
+          textTransform: 'uppercase',
+          boxShadow: `0 4px 18px ${palette.outer}`
+        }}
+      >
+        {isRevert ? `↺ ${cleanBadge}` : `✦ Wild Shape: ${cleanBadge}`}
+      </div>
+    </div>
+  );
+});
+
 const isRapidGpuBlinkEffect = (effect?: VttEffectInstance): boolean => {
   if (!effect || effect.isPersistent || effect.loop) return false;
   const key = (effect.assetKey || '').toLowerCase();
@@ -866,6 +1104,20 @@ export const DomEffectOverlay: React.FC<DomEffectOverlayProps> = React.memo(({
           const pixelDiameter = attachedToken
             ? (attachedTokenRadius + (rawSizeFt / 5) * gridSize) * 2
             : Math.max(gridSize * 1.5, ((rawSizeFt * 2) / 5) * gridSize);
+
+          // Compositor-thread GPU Druid Wild Shape Transformation FX (0ms startup, works in all views)
+          if (isWildShapeGpuEffect(effect)) {
+            return (
+              <WildShapeGpuEffect
+                key={effect.id}
+                effect={effect}
+                posX={posX}
+                posY={posY}
+                diameter={pixelDiameter}
+                onComplete={handleEnded}
+              />
+            );
+          }
 
           // Compositor-thread GPU Misty Step / Rapid Arcane Blink FX (0ms startup, 0% CPU video decode)
           if (isRapidGpuBlinkEffect(effect)) {

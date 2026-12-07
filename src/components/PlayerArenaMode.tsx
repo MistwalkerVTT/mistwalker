@@ -45,7 +45,13 @@ import {
 } from 'lucide-react';
 import { WildShapeModal } from './WildShapeModal';
 import { ArenaDicePromptModal, PendingCombatRoll } from './ArenaDicePromptModal';
-import { WildShapeBeastForm, ActiveWildShapeState, GAIAH_WILD_SHAPE_FORMS } from '../types/wildShape';
+import {
+  WildShapeBeastForm,
+  ActiveWildShapeState,
+  GAIAH_WILD_SHAPE_FORMS,
+  DEFAULT_RUM_KNOWN_FORM_IDS,
+  isRumDruidCharacter
+} from '../types/wildShape';
 import { resolveCharacterCampaign, groupCharactersByCampaign } from '../data/ddbCampaignRegistry';
 import { toast } from 'sonner';
 import { Character } from '../types/character';
@@ -1043,6 +1049,7 @@ function buildArenaCombatantHudData(
       liveDdbHud?.canWildShape ||
         combatant.name.toLowerCase().includes("g'aiah") ||
         combatant.name.toLowerCase().includes('gaiah') ||
+        isRumDruidCharacter(combatant.name) ||
         classLower.includes('druid')
     ),
     hasBookOfExaltedDeeds,
@@ -3381,27 +3388,33 @@ export const PlayerArenaMode: React.FC<PlayerArenaModeProps> = ({
 
       soundCatalog.play('druid_bloom', 1.0);
 
-      // Spawn Nature Transformation Effect on Combatant
+      // Spawn Wild Shape Transformation Animation on Combatant
+      const isRum = isRumDruidCharacter(prevState.originalName) || isRumDruidCharacter(targetCombatant.name);
       const tokenRadius = ((targetCombatant.size || 1) * arenaGridSize) / 2;
       const burstEffect: VttEffectInstance = {
         id: `arena_eff_ws_${Date.now()}`,
         name: 'Wild Shape Transformation',
-        label: 'Druid Wild Shape Bloom',
-        assetKey: 'druidcraft',
-        videoUrl: '/jb2a/Library/Generic/Nature/PlantGrowthRing02_01_Regular_GreenRed_500x500.webm',
-        thumbUrl: '/jb2a/Library/Generic/Nature/PlantGrowthRing02_01_Regular_GreenRed_Thumb.webp',
+        label: form.name,
+        assetKey: isRum ? 'wildshape_coastal' : 'wildshape_transform',
+        videoUrl: isRum
+          ? '/jb2a/Library/Generic/Cast/CastWater02_01_Regular_Blue_400x400.webm'
+          : '/jb2a/Library/Generic/Nature/PlantGrowthRing02_01_Regular_GreenRed_500x500.webm',
+        thumbUrl: isRum
+          ? '/jb2a/Library/Generic/Cast/CastWater02_01_Regular_Blue_Thumb.webp'
+          : '/jb2a/Library/Generic/Nature/PlantGrowthRing02_01_Regular_GreenRed_Thumb.webp',
         paradigm: 'aura',
+        attachedTokenId: targetCombatant.id,
         x: targetCombatant.x + tokenRadius,
         y: targetCombatant.y + tokenRadius,
-        sizeFt: form.sizeMultiplier * 10,
+        sizeFt: Math.max(10, form.sizeMultiplier * 10),
         rotation: 0,
         opacity: 1.0,
         blendMode: 'screen',
         isPersistent: false,
-      loop: false,
-      durationMs: 3500,
+        loop: false,
+        durationMs: 1650,
         soundKey: 'druid_bloom',
-                castTime: Date.now()
+        castTime: Date.now()
       };
       setArenaEffects((prev) => [...prev, burstEffect]);
 
@@ -3447,26 +3460,32 @@ export const PlayerArenaMode: React.FC<PlayerArenaModeProps> = ({
 
     soundCatalog.play('nature_rustle', 0.8);
 
+    const isRum = isRumDruidCharacter(activeWildShape.originalName) || isRumDruidCharacter(targetCombatant.name);
     const tokenRadius = ((targetCombatant.size || 1) * arenaGridSize) / 2;
     const revertEffect: VttEffectInstance = {
       id: `arena_eff_revert_${Date.now()}`,
       name: 'Revert Wild Shape',
-      label: 'Druid Shape Reversion',
-      assetKey: 'druidcraft',
-      videoUrl: '/jb2a/Library/Generic/Nature/PlantGrowthRing02_01_Regular_GreenRed_500x500.webm',
-      thumbUrl: '/jb2a/Library/Generic/Nature/PlantGrowthRing02_01_Regular_GreenRed_Thumb.webp',
+      label: isRum ? 'Awakened Polar Bear' : 'True Form',
+      assetKey: 'wildshape_revert',
+      videoUrl: isRum
+        ? '/jb2a/Library/Generic/Cast/CastWater02_01_Regular_Blue_400x400.webm'
+        : '/jb2a/Library/Generic/Nature/PlantGrowthRing02_01_Regular_GreenRed_500x500.webm',
+      thumbUrl: isRum
+        ? '/jb2a/Library/Generic/Cast/CastWater02_01_Regular_Blue_Thumb.webp'
+        : '/jb2a/Library/Generic/Nature/PlantGrowthRing02_01_Regular_GreenRed_Thumb.webp',
       paradigm: 'aura',
+      attachedTokenId: targetCombatant.id,
       x: targetCombatant.x + tokenRadius,
       y: targetCombatant.y + tokenRadius,
-      sizeFt: 10,
+      sizeFt: Math.max(10, (activeWildShape.originalSize || 1) * 10),
       rotation: 0,
-      opacity: 0.9,
+      opacity: 0.95,
       blendMode: 'screen',
       isPersistent: false,
       loop: false,
-      durationMs: 3000,
+      durationMs: 1650,
       soundKey: 'nature_rustle',
-            castTime: Date.now()
+      castTime: Date.now()
     };
     setArenaEffects((prev) => [...prev, revertEffect]);
 
@@ -7343,15 +7362,25 @@ export const PlayerArenaMode: React.FC<PlayerArenaModeProps> = ({
       )}
 
       {/* Druid Wild Shape Transformation Modal */}
-      <WildShapeModal
-        isOpen={showWildShapeModal}
-        onClose={() => setShowWildShapeModal(false)}
-        onSelectForm={handleTransformWildShape}
-        onRevertForm={handleRevertWildShape}
-        activeWildShape={activeWildShape}
-        druidLevel={6}
-        wisModifier={4}
-      />
+      {(() => {
+        const isRum = isRumDruidCharacter(activeWildShape?.originalName) || isRumDruidCharacter(activeCombatant?.name);
+        return (
+          <WildShapeModal
+            isOpen={showWildShapeModal}
+            onClose={() => setShowWildShapeModal(false)}
+            onSelectForm={handleTransformWildShape}
+            onRevertForm={handleRevertWildShape}
+            activeWildShape={activeWildShape}
+            druidLevel={isRum ? 8 : 6}
+            wisModifier={4}
+            characterName={isRum ? 'Rum ("Rumble")' : (activeWildShape?.originalName || activeCombatant?.name || "G'aiah")}
+            druidSubclass={isRum ? 'Circle of the Land: Coast' : 'Circle of the Moon'}
+            characterRace={isRum ? 'Awakened Polar Bear' : 'Wood Elf'}
+            defaultKnownFormIds={isRum ? DEFAULT_RUM_KNOWN_FORM_IDS : undefined}
+            storageKey={isRum ? 'rum' : undefined}
+          />
+        );
+      })()}
 
       {/* Manual Table Dice Input & In-Game Roll Prompt Modal (when Auto Roll is OFF) */}
       <ArenaDicePromptModal

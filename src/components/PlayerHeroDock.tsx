@@ -1713,9 +1713,15 @@ export const PlayerHeroDock: React.FC<PlayerHeroDockProps> = React.memo(({
               characterData?.name?.toLowerCase().includes("g'aiah") ||
               characterData?.name?.toLowerCase().includes("gaiah") ||
               characterData?.name?.toLowerCase().includes("g’aiah") ||
+              characterData?.name?.toLowerCase().includes("rumble") ||
+              characterData?.name?.toLowerCase().startsWith("rum ") ||
+              characterData?.name?.toLowerCase() === "rum" ||
               claimedToken?.name?.toLowerCase().includes("g'aiah") ||
               claimedToken?.name?.toLowerCase().includes("gaiah") ||
               claimedToken?.name?.toLowerCase().includes("g’aiah") ||
+              claimedToken?.name?.toLowerCase().includes("rumble") ||
+              claimedToken?.name?.toLowerCase().startsWith("rum ") ||
+              claimedToken?.name?.toLowerCase() === "rum" ||
               characterData?.classLevel?.toLowerCase().includes("druid")) && onOpenWildShape && (
               <button
                 type="button"
@@ -2604,9 +2610,15 @@ export const PlayerHeroDock: React.FC<PlayerHeroDockProps> = React.memo(({
               characterData?.name?.toLowerCase().includes("g'aiah") ||
               characterData?.name?.toLowerCase().includes("gaiah") ||
               characterData?.name?.toLowerCase().includes("g’aiah") ||
+              characterData?.name?.toLowerCase().includes("rumble") ||
+              characterData?.name?.toLowerCase().startsWith("rum ") ||
+              characterData?.name?.toLowerCase() === "rum" ||
               claimedToken?.name?.toLowerCase().includes("g'aiah") ||
               claimedToken?.name?.toLowerCase().includes("gaiah") ||
               claimedToken?.name?.toLowerCase().includes("g’aiah") ||
+              claimedToken?.name?.toLowerCase().includes("rumble") ||
+              claimedToken?.name?.toLowerCase().startsWith("rum ") ||
+              claimedToken?.name?.toLowerCase() === "rum" ||
               characterData?.classLevel?.toLowerCase().includes("druid")) && onOpenWildShape && (
               <button
                 type="button"
