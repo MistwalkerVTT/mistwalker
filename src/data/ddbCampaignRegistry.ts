@@ -220,6 +220,13 @@ export function resolveCharacterCampaign(
       isPrimaryCampaign: true
     };
   }
+  if (lowerName === 'rum' || lowerName.startsWith('rum ') || lowerName.includes('rumble') || String(char.id || '').includes('rum')) {
+    return {
+      campaignId: '2563977',
+      campaignTitle: 'Aboard the Osmorton',
+      isPrimaryCampaign: false
+    };
+  }
 
   return {
     campaignId: 'custom',

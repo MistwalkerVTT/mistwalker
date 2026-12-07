@@ -175,17 +175,38 @@ export const CharacterCompendiumModal: React.FC<CharacterCompendiumModalProps> =
     const unsubscribe = subscribeToCharacters(
       (list) => {
         if (list && list.length > 0) {
-          const updatedList = list.map(c => {
-            const campInfo = resolveCharacterCampaign(c);
-            return {
-              ...c,
-              ddbCampaignId: c.ddbCampaignId || campInfo.campaignId,
-              ddbCampaignTitle: c.ddbCampaignTitle || campInfo.campaignTitle,
-              avatarUrl: getCharacterTokenUrl(c.name, c.avatarUrl)
-            };
-          });
+          const updatedList = list
+            .filter((c) => {
+              const nm = (c.name || '').trim().toLowerCase();
+              const isEmptyStub = (!nm || nm === 'unnamed hero') && !c.hp && !c.maxHp && !c.ac && !c.classLevel;
+              return !isEmptyStub;
+            })
+            .map(c => {
+              const matchedDef = DEFAULT_CHARACTERS.find(
+                def => def.id === c.id || def.name.toLowerCase() === (c.name || '').toLowerCase()
+              );
+              const mergedBase: any = matchedDef ? { ...matchedDef } : {};
+              for (const [k, v] of Object.entries(c)) {
+                if (v !== undefined && v !== null && v !== '') {
+                  if (Array.isArray(v) && v.length === 0 && Array.isArray(mergedBase[k]) && mergedBase[k].length > 0) {
+                    continue;
+                  }
+                  mergedBase[k] = v;
+                }
+              }
+              const campInfo = resolveCharacterCampaign(mergedBase);
+              return {
+                ...mergedBase,
+                ddbCampaignId: mergedBase.ddbCampaignId || campInfo.campaignId,
+                ddbCampaignTitle: mergedBase.ddbCampaignTitle || campInfo.campaignTitle,
+                avatarUrl: getCharacterTokenUrl(mergedBase.name, mergedBase.avatarUrl)
+              } as Character;
+            });
           const existingIds = new Set(updatedList.map(c => c.id));
-          const missingDefaults = DEFAULT_CHARACTERS.filter(d => !existingIds.has(d.id)).map(d => {
+          const existingNames = new Set(updatedList.map(c => (c.name || '').toLowerCase()));
+          const missingDefaults = DEFAULT_CHARACTERS.filter(
+            d => !existingIds.has(d.id) && !existingNames.has(d.name.toLowerCase())
+          ).map(d => {
             const campInfo = resolveCharacterCampaign(d);
             return {
               ...d,

@@ -4001,7 +4001,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = React.memo(({
                     playerName: existing?.playerName || c.playerName || (KNOWN_DDB_CHARACTER_TO_CAMPAIGN[rawDdbId]?.playerName) || 'Player',
                     name: c.name || existing?.name,
                     url: existing?.url || c.avatarUrl || getCharacterTokenUrl(c.name),
-                    size: (c as any).size || existing?.size || 1,
+                    size: (c as any).tokenSize || (c as any).size || existing?.size || 1,
                     hp: existing?.hp !== undefined ? existing.hp : (c.hp !== undefined ? c.hp : (c.maxHp ?? 10)),
                     maxHp: existing?.maxHp || c.maxHp || 10,
                     tempHp: existing?.tempHp || c.tempHp || 0,

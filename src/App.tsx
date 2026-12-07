@@ -882,15 +882,33 @@ export default function App() {
   useEffect(() => {
     const unsub = subscribeToCharacters((remoteChars) => {
       const remoteList = Array.isArray(remoteChars) ? remoteChars : [];
-      const updatedList = remoteList.map(c => {
-        const campInfo = resolveCharacterCampaign(c);
-        return {
-          ...c,
-          ddbCampaignId: c.ddbCampaignId || campInfo.campaignId,
-          ddbCampaignTitle: c.ddbCampaignTitle || campInfo.campaignTitle,
-          avatarUrl: getCharacterTokenUrl(c.name, c.avatarUrl)
-        };
-      });
+      const updatedList = remoteList
+        .filter((c) => {
+          const nm = (c.name || '').trim().toLowerCase();
+          const isEmptyStub = (!nm || nm === 'unnamed hero') && !c.hp && !c.maxHp && !c.ac && !c.classLevel;
+          return !isEmptyStub;
+        })
+        .map(c => {
+          const matchedDef = DEFAULT_CHARACTERS.find(
+            def => def.id === c.id || def.name.toLowerCase() === (c.name || '').toLowerCase()
+          );
+          const mergedBase: any = matchedDef ? { ...matchedDef } : {};
+          for (const [k, v] of Object.entries(c)) {
+            if (v !== undefined && v !== null && v !== '') {
+              if (Array.isArray(v) && v.length === 0 && Array.isArray(mergedBase[k]) && mergedBase[k].length > 0) {
+                continue;
+              }
+              mergedBase[k] = v;
+            }
+          }
+          const campInfo = resolveCharacterCampaign(mergedBase);
+          return {
+            ...mergedBase,
+            ddbCampaignId: mergedBase.ddbCampaignId || campInfo.campaignId,
+            ddbCampaignTitle: mergedBase.ddbCampaignTitle || campInfo.campaignTitle,
+            avatarUrl: getCharacterTokenUrl(mergedBase.name, mergedBase.avatarUrl)
+          } as Character;
+        });
       const combined = [...updatedList];
       for (const def of DEFAULT_CHARACTERS) {
         if (!combined.some(c => c.id === def.id || c.name.toLowerCase() === def.name.toLowerCase())) {
