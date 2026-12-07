@@ -985,6 +985,13 @@ const SHIP_WALLS = [
   makeWall('w_main_fore_top', 33.6, 55.2, 33.6, 66.2),
   makeWall('w_main_fore_door', 33.6, 66.2, 33.6, 70.8, 'door', 'closed'),
   makeWall('w_main_fore_bot', 33.6, 70.8, 33.6, 81.8),
+
+  // --- 4-DECK VISION PAGE-BREAK '+' CROSS (Isolates each deck quadrant while preserving open-ocean sightlines) ---
+  // Shared vertex at (x=51.3%, y=47.8%) clears Main Deck bowsprit (50.2%) & sits above Act IV Port Shark Hazard (48.0%)
+  makeWall('w_pagebreak_n', 51.3, 0.0, 51.3, 47.8),
+  makeWall('w_pagebreak_s', 51.3, 47.8, 51.3, 100.0),
+  makeWall('w_pagebreak_w', 0.0, 47.8, 51.3, 47.8),
+  makeWall('w_pagebreak_e', 51.3, 47.8, 100.0, 47.8),
 ];
 
 // ---------------------------------------------------------------------------
