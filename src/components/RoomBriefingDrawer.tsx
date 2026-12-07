@@ -32,10 +32,12 @@ import {
   Heart
 } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
-import { RoomAnnotation, ChapterPdfDigest } from '../types';
+import { RoomAnnotation, ChapterPdfDigest, AnimatedFeature } from '../types';
 import { Monster } from '../types/monster';
 import type { HandoutItem, HandoutRecipientOption } from '../types/handout';
 import { HandoutDeliveryDialog } from './HandoutsJournalSystem';
+import { RoomZoneTraySection } from './RoomZoneTraySection';
+import type { SceneToken } from '../lib/firebase';
 import { HazardType, HazardSeverity, HAZARD_PRESETS } from '../types/hazard';
 import { AlertTriangle, Flame } from 'lucide-react';
 import { updateRoomAnnotation } from '../lib/updateRoomAnnotation';
@@ -107,6 +109,16 @@ export interface RoomBriefingDrawerProps {
     options?: { silent?: boolean }
   ) => void;
   onRevokeHandout?: (item: HandoutItem) => void;
+  liveTokens?: any[];
+  liveAnimatedFeatures?: AnimatedFeature[];
+  selectedTokenId?: string | null;
+  onDeployStagedToken?: (zone: RoomAnnotation, token: SceneToken) => void;
+  onRecallStagedToken?: (zone: RoomAnnotation, tokenId: string) => void;
+  onDeployStagedEffect?: (zone: RoomAnnotation, effect: AnimatedFeature) => void;
+  onRecallStagedEffect?: (zone: RoomAnnotation, effectId: string) => void;
+  onDeployAllInRoom?: (zone: RoomAnnotation) => void;
+  onRecallAllInRoom?: (zone: RoomAnnotation) => void;
+  onStashSelectedToken?: (zone: RoomAnnotation) => void;
 }
 
 export const RoomBriefingDrawer: React.FC<RoomBriefingDrawerProps> = ({
@@ -134,7 +146,17 @@ export const RoomBriefingDrawer: React.FC<RoomBriefingDrawerProps> = ({
   chapterHandouts = [],
   recipientOptions = [],
   onPresentHandout,
-  onRevokeHandout
+  onRevokeHandout,
+  liveTokens = [],
+  liveAnimatedFeatures = [],
+  selectedTokenId = null,
+  onDeployStagedToken,
+  onRecallStagedToken,
+  onDeployStagedEffect,
+  onRecallStagedEffect,
+  onDeployAllInRoom,
+  onRecallAllInRoom,
+  onStashSelectedToken,
 }) => {
   const [activeRoom, setActiveRoom] = useState<RoomAnnotation | null>(room);
   const [deliveringRoomHandout, setDeliveringRoomHandout] = useState<HandoutItem | null>(null);
@@ -1218,6 +1240,22 @@ export const RoomBriefingDrawer: React.FC<RoomBriefingDrawerProps> = ({
           ) : (
             /* ================= VIEW MODE ================= */
             <>
+              {/* Staged Room Zone Tray (NPCs, Enemies & Room Effects) */}
+              <RoomZoneTraySection
+                zone={activeRoom}
+                liveTokens={liveTokens}
+                liveAnimatedFeatures={liveAnimatedFeatures}
+                selectedTokenId={selectedTokenId}
+                onDeployStagedToken={onDeployStagedToken}
+                onRecallStagedToken={onRecallStagedToken}
+                onDeployStagedEffect={onDeployStagedEffect}
+                onRecallStagedEffect={onRecallStagedEffect}
+                onDeployAllInRoom={onDeployAllInRoom}
+                onRecallAllInRoom={onRecallAllInRoom}
+                onStashSelectedToken={onStashSelectedToken}
+                onUpdateZone={onUpdateRoom}
+              />
+
               {/* Player Read-Aloud Box */}
               <div className="flex flex-col gap-2.5 bg-gradient-to-b from-amber-950/20 to-zinc-900/60 border border-amber-500/30 rounded-2xl p-4 shadow-xl">
                 <div className="flex items-center justify-between">

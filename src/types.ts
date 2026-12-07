@@ -232,6 +232,8 @@ export interface RoomAnnotation {
   sceneId?: string;
   monsters?: any[];
   hiddenMonsterNames?: string[];
+  stagedTokens?: SceneToken[];
+  stagedEffects?: AnimatedFeature[];
   // Environmental Hazard attributes
   isHazard?: boolean;
   hazardType?: HazardType;

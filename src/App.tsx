@@ -7561,6 +7561,154 @@ export default function App() {
     }
   };
 
+  // --- Staged Room Zone Tray Handlers (Exact-Coordinate Deploy / Recall / Stash) ---
+  const handleDeployStagedToken = (zone: RoomAnnotation, stagedTok: SceneToken) => {
+    const currentTokens = tokensRef.current || tokens;
+    const alreadyExists = currentTokens.some((t) => t.id === stagedTok.id);
+    if (alreadyExists) {
+      toast.info(`${stagedTok.name} is already on the map.`);
+      return;
+    }
+    const deployed: any = {
+      ...stagedTok,
+      url: stagedTok.url || stagedTok.avatarUrl || '',
+      avatarUrl: stagedTok.avatarUrl || stagedTok.url || '',
+      x: Math.round(stagedTok.x || 0),
+      y: Math.round(stagedTok.y || 0),
+      size: typeof stagedTok.size === 'number' ? stagedTok.size : 1,
+    };
+    const nextTokens = [...currentTokens, deployed];
+    tokensRef.current = nextTokens;
+    setTokens(nextTokens);
+    if (mapsDataRef.current[activeMapId]) {
+      mapsDataRef.current[activeMapId].tokens = nextTokens;
+    }
+    toast.success(`Deployed ${stagedTok.name} into ${zone.roomNumber || zone.label}`);
+  };
+
+  const handleRecallStagedToken = (zone: RoomAnnotation, tokenId: string) => {
+    const currentTokens = tokensRef.current || tokens;
+    const liveTok = currentTokens.find((t) => t.id === tokenId);
+    const nextTokens = currentTokens.filter((t) => t.id !== tokenId);
+    tokensRef.current = nextTokens;
+    setTokens(nextTokens);
+    if (mapsDataRef.current[activeMapId]) {
+      mapsDataRef.current[activeMapId].tokens = nextTokens;
+    }
+
+    // Save the token's live (x, y), hp, ac, hidden back into the zone's stagedTokens!
+    const existingStaged = Array.isArray(zone.stagedTokens) ? zone.stagedTokens : [];
+    const serializedLive = liveTok ? serializeTokenForScene(liveTok) : null;
+    if (serializedLive) {
+      const updatedStaged = existingStaged.some((st) => st.id === tokenId)
+        ? existingStaged.map((st) => (st.id === tokenId ? { ...st, ...serializedLive } : st))
+        : [...existingStaged, serializedLive];
+      handleUpdateRoomAnnotation({ ...zone, stagedTokens: updatedStaged, updatedAt: Date.now() });
+      toast.success(`Recalled ${serializedLive.name} to ${zone.roomNumber || zone.label} tray (position saved)`);
+    }
+  };
+
+  const handleDeployStagedEffect = (zone: RoomAnnotation, effect: AnimatedFeature) => {
+    setBoardAnimatedEnabled(true);
+    setBoardAnimatedFeatures((prev) => {
+      if (prev.some((f) => f.id === effect.id)) return prev;
+      return [...prev, { ...effect }];
+    });
+    toast.success(`Deployed FX "${effect.label || effect.type}" in ${zone.roomNumber || zone.label}`);
+  };
+
+  const handleRecallStagedEffect = (zone: RoomAnnotation, effectId: string) => {
+    setBoardAnimatedFeatures((prev) => prev.filter((f) => f.id !== effectId));
+    toast.info(`Hid FX back into ${zone.roomNumber || zone.label} tray`);
+  };
+
+  const handleDeployAllInRoom = (zone: RoomAnnotation) => {
+    const stagedToks = Array.isArray(zone.stagedTokens) ? zone.stagedTokens : [];
+    const stagedFxs = Array.isArray(zone.stagedEffects) ? zone.stagedEffects : [];
+    let addedTokCount = 0;
+    if (stagedToks.length > 0) {
+      const currentTokens = tokensRef.current || tokens;
+      const existingIds = new Set(currentTokens.map((t) => t.id));
+      const toAdd = stagedToks
+        .filter((st) => !existingIds.has(st.id))
+        .map((st) => ({
+          ...st,
+          url: st.url || st.avatarUrl || '',
+          avatarUrl: st.avatarUrl || st.url || '',
+          x: Math.round(st.x || 0),
+          y: Math.round(st.y || 0),
+          size: typeof st.size === 'number' ? st.size : 1,
+        }));
+      addedTokCount = toAdd.length;
+      if (toAdd.length > 0) {
+        const nextTokens = [...currentTokens, ...toAdd];
+        tokensRef.current = nextTokens;
+        setTokens(nextTokens);
+        if (mapsDataRef.current[activeMapId]) {
+          mapsDataRef.current[activeMapId].tokens = nextTokens;
+        }
+      }
+    }
+    if (stagedFxs.length > 0) {
+      setBoardAnimatedEnabled(true);
+      setBoardAnimatedFeatures((prev) => {
+        const existingFxIds = new Set(prev.map((f) => f.id));
+        const fxToAdd = stagedFxs.filter((fx) => !existingFxIds.has(fx.id));
+        return fxToAdd.length > 0 ? [...prev, ...fxToAdd] : prev;
+      });
+    }
+    toast.success(`Deployed ${zone.roomNumber || zone.label} (${addedTokCount} tokens, ${stagedFxs.length} FX)`);
+  };
+
+  const handleRecallAllInRoom = (zone: RoomAnnotation) => {
+    const stagedToks = Array.isArray(zone.stagedTokens) ? zone.stagedTokens : [];
+    const stagedFxs = Array.isArray(zone.stagedEffects) ? zone.stagedEffects : [];
+    const currentTokens = tokensRef.current || tokens;
+    const stagedIds = new Set(stagedToks.map((t) => t.id));
+
+    // Capture live positions for any deployed staged tokens
+    const updatedStagedTokens = stagedToks.map((st) => {
+      const live = currentTokens.find((t) => t.id === st.id);
+      return live ? { ...st, ...serializeTokenForScene(live) } : st;
+    });
+
+    const nextTokens = currentTokens.filter((t) => !stagedIds.has(t.id));
+    tokensRef.current = nextTokens;
+    setTokens(nextTokens);
+    if (mapsDataRef.current[activeMapId]) {
+      mapsDataRef.current[activeMapId].tokens = nextTokens;
+    }
+
+    if (stagedFxs.length > 0) {
+      const fxIds = new Set(stagedFxs.map((f) => f.id));
+      setBoardAnimatedFeatures((prev) => prev.filter((f) => !fxIds.has(f.id)));
+    }
+
+    handleUpdateRoomAnnotation({ ...zone, stagedTokens: updatedStagedTokens, updatedAt: Date.now() });
+    toast.success(`Recalled all items in ${zone.roomNumber || zone.label} to tray (positions saved)`);
+  };
+
+  const handleStashSelectedToken = (zone: RoomAnnotation) => {
+    if (!selectedTokenId) return;
+    const currentTokens = tokensRef.current || tokens;
+    const live = currentTokens.find((t) => t.id === selectedTokenId);
+    if (!live) return;
+    const serialized = serializeTokenForScene(live);
+    const nextTokens = currentTokens.filter((t) => t.id !== selectedTokenId);
+    tokensRef.current = nextTokens;
+    setTokens(nextTokens);
+    setSelectedTokenId(null);
+    if (mapsDataRef.current[activeMapId]) {
+      mapsDataRef.current[activeMapId].tokens = nextTokens;
+    }
+    const existingStaged = Array.isArray(zone.stagedTokens) ? zone.stagedTokens : [];
+    const updatedStaged = existingStaged.some((st) => st.id === serialized.id)
+      ? existingStaged.map((st) => (st.id === serialized.id ? serialized : st))
+      : [...existingStaged, serialized];
+    handleUpdateRoomAnnotation({ ...zone, stagedTokens: updatedStaged, updatedAt: Date.now() });
+    toast.success(`Stashed "${serialized.name}" into ${zone.roomNumber || zone.label} tray`);
+  };
+
   const handleUpdateRoomAnnotation = (updatedRoom: RoomAnnotation) => {
     const currentAnnos = roomAnnotationsRef.current || roomAnnotations;
     const exists = currentAnnos.some((a) => a.id === updatedRoom.id);
@@ -14016,6 +14164,16 @@ export default function App() {
         onPresentHandout={presentHandoutToTable}
         onRevokeHandout={revokeHandoutAccess}
         onSpawnMonsterToken={handleSpawnMonsterToken}
+        liveTokens={tokens}
+        liveAnimatedFeatures={boardAnimatedFeatures}
+        selectedTokenId={selectedTokenId}
+        onDeployStagedToken={handleDeployStagedToken}
+        onRecallStagedToken={handleRecallStagedToken}
+        onDeployStagedEffect={handleDeployStagedEffect}
+        onRecallStagedEffect={handleRecallStagedEffect}
+        onDeployAllInRoom={handleDeployAllInRoom}
+        onRecallAllInRoom={handleRecallAllInRoom}
+        onStashSelectedToken={handleStashSelectedToken}
         initialTab={drawerInitialTab}
         activeSceneTitle={activeSceneInfo?.sceneTitle}
         activeDmNotes={activeDmNotes}
@@ -14135,6 +14293,17 @@ export default function App() {
         onDelete={(zoneId) => handleDeleteZone(zoneId)}
         onSendToChat={handleSendBriefingToChat}
         onBroadcastReadAloud={handleBroadcastRoomReadAloud}
+        liveTokens={tokens}
+        liveAnimatedFeatures={boardAnimatedFeatures}
+        selectedTokenId={selectedTokenId}
+        onDeployStagedToken={handleDeployStagedToken}
+        onRecallStagedToken={handleRecallStagedToken}
+        onDeployStagedEffect={handleDeployStagedEffect}
+        onRecallStagedEffect={handleRecallStagedEffect}
+        onDeployAllInRoom={handleDeployAllInRoom}
+        onRecallAllInRoom={handleRecallAllInRoom}
+        onStashSelectedToken={handleStashSelectedToken}
+        onUpdateZone={handleUpdateRoomAnnotation}
         onOpenBriefing={(zone) => {
           setSelectedRoomAnnotation(zone);
           setSelectedZoneForSidePanel(zone);

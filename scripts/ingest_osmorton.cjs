@@ -61,7 +61,7 @@ function makeWall(id, x1Pct, y1Pct, x2Pct, y2Pct, wallType = 'normal', doorState
   return wall;
 }
 
-function makeZone(id, sceneId, roomNumber, roomName, xPct, yPct, wPct, hPct, color, boxedText, dmNotes, monsters = [], treasure = [], lightLevel = 'inherit') {
+function makeZone(id, sceneId, roomNumber, roomName, xPct, yPct, wPct, hPct, color, boxedText, dmNotes, monsters = [], treasure = [], lightLevel = 'inherit', stagedTokens = [], stagedEffects = []) {
   return {
     id,
     type: 'room',
@@ -77,6 +77,8 @@ function makeZone(id, sceneId, roomNumber, roomName, xPct, yPct, wPct, hPct, col
     dmNotes,
     monsters,
     treasure,
+    ...(stagedTokens.length > 0 ? { stagedTokens } : {}),
+    ...(stagedEffects.length > 0 ? { stagedEffects } : {}),
     bounds: { x: xPct, y: yPct, width: wPct, height: hPct },
     polygonPoints: [
       xPct, yPct,
@@ -995,7 +997,7 @@ const SHIP_WALLS = [
 ];
 
 // ---------------------------------------------------------------------------
-// 4. PER-ACT CUSTOM ANIMATED FEATURES (Tailored directly to PDF story beats)
+// 4. PER-ACT AMBIENT FX (Always-on ocean & lanterns; room horror FX live in Room Zone Trays!)
 // ---------------------------------------------------------------------------
 const ACT0_ANIMATED_FEATURES = [
   { id: 'a0_fx_oil', type: 'toxic', x: 72, y: 76, radius: 14, intensity: 0.75, speed: 0.55, opacity: 0.32, color: '#0f766e', label: 'Black Oil Slick Ahead' },
@@ -1006,8 +1008,6 @@ const ACT0_ANIMATED_FEATURES = [
 const ACT1_ANIMATED_FEATURES = [
   { id: 'a1_fx_water_nw', type: 'water', x: 6, y: 12, radius: 14, intensity: 0.65, speed: 0.45, opacity: 0.42, label: 'Sunlit Sea (NW)' },
   { id: 'a1_fx_water_ne', type: 'water', x: 92, y: 12, radius: 14, intensity: 0.65, speed: 0.45, opacity: 0.42, label: 'Sunlit Sea (NE)' },
-  { id: 'a1_fx_whale_spray', type: 'water', x: 23, y: 49, radius: 9, intensity: 0.95, speed: 0.85, opacity: 0.55, label: 'Breaching Whale Mist' },
-  { id: 'a1_fx_oil_debris', type: 'toxic', x: 18, y: 85, radius: 7, intensity: 0.65, speed: 0.45, opacity: 0.3, color: '#1e293b', label: 'Drifting Black Oil Slick' },
   { id: 'a1_fx_water_se', type: 'water', x: 88, y: 92, radius: 14, intensity: 0.65, speed: 0.45, opacity: 0.42, label: 'Sunlit Sea (SE)' },
   { id: 'a1_fx_lantern_hold', type: 'torch', x: 25.5, y: 22.0, radius: 3.5, intensity: 0.75, speed: 0.75, opacity: 0.65, color: '#f59e0b', label: 'Hold Oil Lantern' },
   { id: 'a1_fx_lantern_mess', type: 'torch', x: 72.5, y: 20.5, radius: 4.0, intensity: 0.8, speed: 0.75, opacity: 0.68, color: '#fbbf24', label: 'Mess Hall Lantern' },
@@ -1015,18 +1015,13 @@ const ACT1_ANIMATED_FEATURES = [
 
 const ACT2_ANIMATED_FEATURES = [
   { id: 'a2_fx_water_mid', type: 'water', x: 49, y: 49, radius: 13, intensity: 0.7, speed: 0.5, opacity: 0.4, label: 'Heavy Ship Wake' },
-  { id: 'a2_fx_hold_fog', type: 'fog', x: 40.0, y: 31.5, radius: 8.5, intensity: 0.85, speed: 0.45, opacity: 0.35, color: '#64748b', label: 'Fore Hold Shadows (Gunnar)' },
-  { id: 'a2_fx_cabinet_poison', type: 'toxic', x: 69.5, y: 21.0, radius: 3.2, intensity: 0.7, speed: 0.65, opacity: 0.28, color: '#84cc16', label: 'Tampered Liquor Cabinet' },
-  { id: 'a2_fx_hall_lantern', type: 'torch', x: 58.8, y: 40.5, radius: 4.8, intensity: 1.25, speed: 1.35, opacity: 0.85, color: '#f97316', label: 'Hall Lantern (Thomas Fears Fire)' },
-  { id: 'a2_fx_hold_lantern', type: 'torch', x: 25.5, y: 22.0, radius: 4.2, intensity: 1.1, speed: 1.25, opacity: 0.8, color: '#f59e0b', label: 'Flickering Hold Lantern' },
+  { id: 'a2_fx_hold_lantern', type: 'torch', x: 25.5, y: 22.0, radius: 4.0, intensity: 1.0, speed: 1.15, opacity: 0.78, color: '#f59e0b', label: 'Flickering Hold Lantern' },
   { id: 'a2_fx_mess_lantern', type: 'torch', x: 72.5, y: 20.5, radius: 4.2, intensity: 0.95, speed: 1.05, opacity: 0.75, color: '#fbbf24', label: 'Mess Hall Lantern' },
 ];
 
 const ACT3_ANIMATED_FEATURES = [
-  { id: 'a3_fx_blood_pool', type: 'toxic', x: 72.5, y: 27.5, radius: 8.0, intensity: 1.3, speed: 1.15, opacity: 0.42, color: '#991b1b', label: 'Infected Blood Ooze Pool (L2)' },
-  { id: 'a3_fx_thomas_burst', type: 'arcane', x: 72.5, y: 25.0, radius: 4.2, intensity: 1.2, speed: 1.35, opacity: 0.45, color: '#dc2626', label: 'Thomas Split-Jaw Eruption' },
-  { id: 'a3_fx_mess_lantern', type: 'torch', x: 72.5, y: 20.5, radius: 4.5, intensity: 1.2, speed: 1.4, opacity: 0.85, color: '#f97316', label: 'Agitated Mess Hall Lantern' },
-  { id: 'a3_fx_lower_lantern', type: 'torch', x: 58.8, y: 40.5, radius: 4.0, intensity: 1.0, speed: 1.2, opacity: 0.78, color: '#f59e0b', label: 'Lower Hall Lantern' },
+  { id: 'a3_fx_mess_lantern', type: 'torch', x: 72.5, y: 20.5, radius: 4.2, intensity: 1.1, speed: 1.25, opacity: 0.82, color: '#f97316', label: 'Agitated Mess Hall Lantern' },
+  { id: 'a3_fx_lower_lantern', type: 'torch', x: 58.8, y: 40.5, radius: 4.0, intensity: 1.0, speed: 1.15, opacity: 0.76, color: '#f59e0b', label: 'Lower Hall Lantern' },
   { id: 'a3_fx_helm_lantern', type: 'torch', x: 54.5, y: 76.5, radius: 4.0, intensity: 0.95, speed: 1.0, opacity: 0.75, color: '#fbbf24', label: 'Quarterdeck Lantern' },
   { id: 'a3_fx_wake', type: 'water', x: 49, y: 49, radius: 12, intensity: 0.75, speed: 0.6, opacity: 0.4, label: 'Dark Sea Wake' },
 ];
@@ -1034,8 +1029,6 @@ const ACT3_ANIMATED_FEATURES = [
 const ACT4_ANIMATED_FEATURES = [
   { id: 'a4_fx_port_surf', type: 'water', x: 23, y: 50, radius: 10, intensity: 1.3, speed: 1.5, opacity: 0.6, label: 'Port Shark Surf' },
   { id: 'a4_fx_stbd_surf', type: 'water', x: 23, y: 92, radius: 10, intensity: 1.3, speed: 1.5, opacity: 0.6, label: 'Starboard Shark Surf' },
-  { id: 'a4_fx_oil_port', type: 'toxic', x: 22, y: 55.5, radius: 6.0, intensity: 0.95, speed: 1.1, opacity: 0.35, color: '#0f766e', label: 'Sahuagin Black Oil Slick (Port)' },
-  { id: 'a4_fx_oil_stbd', type: 'toxic', x: 22, y: 80.5, radius: 6.0, intensity: 0.95, speed: 1.1, opacity: 0.35, color: '#0f766e', label: 'Sahuagin Black Oil Slick (Stbd)' },
   { id: 'a4_fx_storm_port', type: 'torch', x: 24.5, y: 55.5, radius: 5.0, intensity: 1.3, speed: 1.35, opacity: 0.88, color: '#fbbf24', label: 'Storm Lantern (Port)' },
   { id: 'a4_fx_storm_stbd', type: 'torch', x: 24.5, y: 81.2, radius: 5.0, intensity: 1.3, speed: 1.35, opacity: 0.88, color: '#fbbf24', label: 'Storm Lantern (Starboard)' },
   { id: 'a4_fx_storm_helm', type: 'torch', x: 54.5, y: 76.5, radius: 5.0, intensity: 1.25, speed: 1.25, opacity: 0.88, color: '#fbbf24', label: 'Quarterdeck Storm Lantern' },
@@ -1043,18 +1036,24 @@ const ACT4_ANIMATED_FEATURES = [
 ];
 
 const ACT5_ANIMATED_FEATURES = [
-  { id: 'a5_fx_poison_mess', type: 'toxic', x: 71.5, y: 26.5, radius: 7.5, intensity: 1.1, speed: 0.85, opacity: 0.36, color: '#15803d', label: 'Daniella\'s Poison Haze (L2)' },
-  { id: 'a5_fx_brig_breakout', type: 'arcane', x: 66.5, y: 40.5, radius: 4.2, intensity: 1.1, speed: 1.2, opacity: 0.38, color: '#b91c1c', label: 'Infected Gunnar Breakout (L4)' },
-  { id: 'a5_fx_helm_beacon', type: 'torch', x: 59.5, y: 68.5, radius: 6.2, intensity: 1.25, speed: 1.0, opacity: 0.85, color: '#fbbf24', label: 'Drustan\'s Last Stand Helm Beacon' },
   { id: 'a5_fx_deck_fog', type: 'fog', x: 23.0, y: 68.5, radius: 14.0, intensity: 0.75, speed: 0.45, opacity: 0.3, color: '#94a3b8', label: 'Creeping Sea Fog (Main Deck)' },
   { id: 'a5_fx_quarter_fog', type: 'fog', x: 72.0, y: 68.5, radius: 12.0, intensity: 0.7, speed: 0.4, opacity: 0.28, color: '#94a3b8', label: 'Creeping Sea Fog (Quarterdeck)' },
   { id: 'a5_fx_sea_sw', type: 'water', x: 10, y: 92, radius: 14, intensity: 0.8, speed: 0.65, opacity: 0.42, label: 'Misty Swells (SW)' },
 ];
 
 // ---------------------------------------------------------------------------
-// 5. ROOM ZONES & BADGES FACTORY (13 Rooms + 7 Badges across all 4 decks)
+// 5. ROOM ZONES FACTORY (13 Rooms across all 4 decks + Staged Tray attachment)
 // ---------------------------------------------------------------------------
-function buildZonesForScene(sceneId) {
+function buildZonesForScene(sceneId, stagedTokensByRoom = {}, stagedEffectsByRoom = {}) {
+  const attach = (zone) => {
+    const toks = stagedTokensByRoom[zone.roomNumber] || [];
+    const fxs = stagedEffectsByRoom[zone.roomNumber] || [];
+    return {
+      ...zone,
+      ...(toks.length > 0 ? { stagedTokens: toks } : {}),
+      ...(fxs.length > 0 ? { stagedEffects: fxs } : {}),
+    };
+  };
   return [
     // THE HOLD (Top-Left)
     makeZone(
@@ -1154,7 +1153,7 @@ function buildZonesForScene(sceneId) {
       'Navigator Alana Mithraisel\'s lookout post. Day 1: Spotting breaching whales. Day 2: Debris field of the burnt ship spotted ahead. Day 3: Uncharted Lonely Island spotted in the distance.',
       [], [], 'bright'
     ),
-  ];
+  ].map(attach);
 }
 
 // ---------------------------------------------------------------------------
@@ -1452,17 +1451,28 @@ const SCENES = [
       'SECRET TRACKER: Daniella (swam in oil), Thomas (bitten), and 1 PC (blood spray) are now INFECTED. Advance to Act II for Day 2 Lunch!',
     ].join('\n'),
     walls: SHIP_WALLS,
-    roomAnnotations: buildZonesForScene(SCENE_1_ID),
-    tokens: [
-      makeToken({ id: 'tok_a1_kalinas', name: 'Kalinas', xPct: 59.5, yPct: 68.5, hp: 58, maxHp: 58, ac: 15, avatarUrl: TOK.kalinas }),
-      makeToken({ id: 'tok_a1_daniella', name: 'Daniella', xPct: 21.0, yPct: 62.5, hp: 44, maxHp: 44, ac: 14, avatarUrl: TOK.daniella }),
-      makeToken({ id: 'tok_a1_alana', name: 'Alana', xPct: 89.0, yPct: 68.5, hp: 22, maxHp: 22, ac: 13, avatarUrl: TOK.alana }),
-      makeToken({ id: 'tok_a1_farsi', name: 'Farsi', xPct: 69.5, yPct: 24.5, hp: 24, maxHp: 24, ac: 12, avatarUrl: TOK.farsi }),
-      makeToken({ id: 'tok_a1_thomas', name: 'Thomas', xPct: 75.5, yPct: 40.5, hp: 44, maxHp: 44, ac: 14, avatarUrl: TOK.thomas }),
-      makeToken({ id: 'tok_a1_william', name: 'William', xPct: 24.5, yPct: 74.5, hp: 16, maxHp: 16, ac: 12, avatarUrl: TOK.william }),
-      makeToken({ id: 'tok_a1_gunnar', name: 'Gunnar', xPct: 27.5, yPct: 74.5, hp: 16, maxHp: 16, ac: 12, avatarUrl: TOK.gunnar }),
-      makeToken({ id: 'tok_a1_survivor', name: 'Survivor', xPct: 22.5, yPct: 68.5, category: 'monster', isMonster: true, hp: 12, maxHp: 12, ac: 10, avatarUrl: TOK.oilSurvivor, hidden: true }),
-    ],
+    roomAnnotations: buildZonesForScene(
+      SCENE_1_ID,
+      {
+        Q1: [makeToken({ id: 'tok_a1_kalinas', name: 'Kalinas', xPct: 59.5, yPct: 68.5, hp: 58, maxHp: 58, ac: 15, avatarUrl: TOK.kalinas })],
+        Q2: [makeToken({ id: 'tok_a1_alana', name: 'Alana', xPct: 89.0, yPct: 68.5, hp: 22, maxHp: 22, ac: 13, avatarUrl: TOK.alana })],
+        L2: [makeToken({ id: 'tok_a1_farsi', name: 'Farsi', xPct: 69.5, yPct: 24.5, hp: 24, maxHp: 24, ac: 12, avatarUrl: TOK.farsi })],
+        L3: [makeToken({ id: 'tok_a1_thomas', name: 'Thomas', xPct: 75.5, yPct: 40.5, hp: 44, maxHp: 44, ac: 14, avatarUrl: TOK.thomas })],
+        M2: [
+          makeToken({ id: 'tok_a1_daniella', name: 'Daniella', xPct: 21.0, yPct: 62.5, hp: 44, maxHp: 44, ac: 14, avatarUrl: TOK.daniella }),
+          makeToken({ id: 'tok_a1_william', name: 'William', xPct: 24.5, yPct: 74.5, hp: 16, maxHp: 16, ac: 12, avatarUrl: TOK.william }),
+          makeToken({ id: 'tok_a1_gunnar', name: 'Gunnar', xPct: 27.5, yPct: 74.5, hp: 16, maxHp: 16, ac: 12, avatarUrl: TOK.gunnar }),
+          makeToken({ id: 'tok_a1_survivor', name: 'Survivor', xPct: 22.5, yPct: 68.5, category: 'monster', isMonster: true, hp: 12, maxHp: 12, ac: 10, avatarUrl: TOK.oilSurvivor, hidden: true }),
+        ],
+      },
+      {
+        M2: [
+          { id: 'a1_fx_whale_spray', type: 'water', x: 23, y: 49, radius: 9, intensity: 0.95, speed: 0.85, opacity: 0.55, label: 'Breaching Whale Mist' },
+          { id: 'a1_fx_oil_debris', type: 'toxic', x: 18, y: 85, radius: 7, intensity: 0.65, speed: 0.45, opacity: 0.3, color: '#1e293b', label: 'Drifting Black Oil Slick' },
+        ],
+      }
+    ),
+    tokens: [],
     updatedAt: NOW,
   },
   {
@@ -1494,24 +1504,34 @@ const SCENES = [
       'ACT II — MISSING GUNNAR & SECRET SEARCH (Day 2 Lunch)',
       '',
       '[VTT WOW CUES]:',
+      '• ROOM ZONE TRAYS: All crew NPCs & horror FX start tucked in their Room Zone Trays (`L2` crew + liquor cabinet FX, `L3` Thomas + fire-fear lantern FX, `H3` hidden Gunnar + Hold shadows). Click any room zone to Deploy at exact saved coordinates!',
       '• INDIVIDUAL VISION IS ACTIVE: Each player ONLY sees their own token\'s line of sight—when they split up across decks, they are truly isolated!',
       '• PRIVATE HANDOUTS (CRITICAL): Open Handouts -> privately target "Secret Note #1 — Confidential" (INFECTED) to ONE player, and target Notes #2–#6 to the remaining players. Remind them: NO sharing out of character!',
       '• LOCKED DOORS: Click the red Locked Door icon ("L") on the Hold bulkhead when a crew member unlocks it with their key.',
-      '• HIDDEN TOKEN REVEAL: Play searches top-to-bottom (Main Deck -> Lower Deck -> Hold). When the Hold group reaches H3, unhide "Gunnar" (Eye icon) behind the barrels—beaten, humanoid bite mark, no memory!',
       '',
-      'STORY CHECKS: Thomas asks for extra fish & leaks pus -> flees to L3. DC 13 Int recalls seeing Gunnar on deck 1 hr ago. Once Gunnar is found, NPC calls everyone to L2 -> Advance to Act III!',
+      'STORY CHECKS: Thomas asks for extra fish & leaks pus -> flees to L3. DC 13 Int recalls seeing Gunnar on deck 1 hr ago. Once Gunnar is found in H3, NPC calls everyone to L2 -> Advance to Act III!',
     ].join('\n'),
     walls: SHIP_WALLS,
-    roomAnnotations: buildZonesForScene(SCENE_2_ID),
-    tokens: [
-      makeToken({ id: 'tok_a2_kalinas', name: 'Kalinas', xPct: 71.0, yPct: 24.5, hp: 58, maxHp: 58, ac: 15, avatarUrl: TOK.kalinas }),
-      makeToken({ id: 'tok_a2_daniella', name: 'Daniella', xPct: 68.0, yPct: 24.5, hp: 44, maxHp: 44, ac: 14, avatarUrl: TOK.daniella }),
-      makeToken({ id: 'tok_a2_alana', name: 'Alana', xPct: 74.0, yPct: 25.0, hp: 22, maxHp: 22, ac: 13, avatarUrl: TOK.alana }),
-      makeToken({ id: 'tok_a2_farsi', name: 'Farsi', xPct: 66.0, yPct: 27.5, hp: 24, maxHp: 24, ac: 12, avatarUrl: TOK.farsi }),
-      makeToken({ id: 'tok_a2_william', name: 'William', xPct: 71.0, yPct: 28.5, hp: 16, maxHp: 16, ac: 12, avatarUrl: TOK.william }),
-      makeToken({ id: 'tok_a2_thomas', name: 'Thomas', xPct: 75.5, yPct: 40.5, hp: 44, maxHp: 44, ac: 14, avatarUrl: TOK.thomas }),
-      makeToken({ id: 'tok_a2_gunnar', name: 'Gunnar', xPct: 40.5, yPct: 31.5, hp: 16, maxHp: 16, ac: 12, avatarUrl: TOK.gunnar, hidden: true }),
-    ],
+    roomAnnotations: buildZonesForScene(
+      SCENE_2_ID,
+      {
+        L2: [
+          makeToken({ id: 'tok_a2_kalinas', name: 'Kalinas', xPct: 71.0, yPct: 24.5, hp: 58, maxHp: 58, ac: 15, avatarUrl: TOK.kalinas }),
+          makeToken({ id: 'tok_a2_daniella', name: 'Daniella', xPct: 68.0, yPct: 24.5, hp: 44, maxHp: 44, ac: 14, avatarUrl: TOK.daniella }),
+          makeToken({ id: 'tok_a2_alana', name: 'Alana', xPct: 74.0, yPct: 25.0, hp: 22, maxHp: 22, ac: 13, avatarUrl: TOK.alana }),
+          makeToken({ id: 'tok_a2_farsi', name: 'Farsi', xPct: 66.0, yPct: 27.5, hp: 24, maxHp: 24, ac: 12, avatarUrl: TOK.farsi }),
+          makeToken({ id: 'tok_a2_william', name: 'William', xPct: 71.0, yPct: 28.5, hp: 16, maxHp: 16, ac: 12, avatarUrl: TOK.william }),
+        ],
+        L3: [makeToken({ id: 'tok_a2_thomas', name: 'Thomas', xPct: 75.5, yPct: 40.5, hp: 44, maxHp: 44, ac: 14, avatarUrl: TOK.thomas })],
+        H3: [makeToken({ id: 'tok_a2_gunnar', name: 'Gunnar', xPct: 40.5, yPct: 31.5, hp: 16, maxHp: 16, ac: 12, avatarUrl: TOK.gunnar, hidden: true })],
+      },
+      {
+        H3: [{ id: 'a2_fx_hold_fog', type: 'fog', x: 40.0, y: 31.5, radius: 8.5, intensity: 0.85, speed: 0.45, opacity: 0.35, color: '#64748b', label: 'Fore Hold Shadows (Gunnar)' }],
+        L2: [{ id: 'a2_fx_cabinet_poison', type: 'toxic', x: 69.5, y: 21.0, radius: 3.2, intensity: 0.7, speed: 0.65, opacity: 0.28, color: '#84cc16', label: 'Tampered Liquor Cabinet' }],
+        L3: [{ id: 'a2_fx_hall_lantern', type: 'torch', x: 58.8, y: 40.5, radius: 4.8, intensity: 1.25, speed: 1.35, opacity: 0.85, color: '#f97316', label: 'Hall Lantern (Thomas Fears Fire)' }],
+      }
+    ),
+    tokens: [],
     updatedAt: NOW,
   },
   {
@@ -1543,31 +1563,40 @@ const SCENES = [
       'ACT III — THOMAS EXPOSED: PARASITIC COMBAT (Day 2 Afternoon, APL 5)',
       '',
       '[VTT WOW CUES]:',
+      '• ROOM ZONE TRAY (L2): Click L2 (Mess Hall) to deploy the crew first, then hit Deploy on "Thomas (Inf)", "Spined Devil", "Ooze 1–4", and the 2 L2 Blood Ooze / Split-Jaw FX the moment Thomas snaps!',
       '• AUDIO JUKEBOX: Switch to Horror / Boss Combat track the moment Thomas\'s jaw splits!',
       '• TTS NARRATION (Fiend / Dark Entity): Read the jaw-splitting boxed text from Story Beats -> click "Thomas (Inf)" to open his Infected Sailor Monster HUD (Volatile Death DC 12 Dex, Infectious Vomit 20-ft line!).',
-      '• COMBAT TRACKER: Roll Initiative for Thomas (Inf), Spined Devil, and Ooze 1–4 (APL 7–8: swap Lesser Oozes for Infected Blood Ooze from Monster Compendium).',
       '• PRESENT HANDOUT AFTER COMBAT: Move Gunnar into L4 Holding Cell, click the L4 door icon to LOCK it, then open Handouts and click "Present to Party" on "Captain Drustan\'s Emergency Ship Rules"!',
       '',
       'INSIGHT DCs: DC 14 catches Thomas\'s lantern-glare lie; DC 16 catches Daniella\'s liquor-cabinet lie. Advance to Act IV for Night 2!',
     ].join('\n'),
     walls: SHIP_WALLS,
-    roomAnnotations: buildZonesForScene(SCENE_3_ID),
-    tokens: [
-      // Crew around Mess Hall
-      makeToken({ id: 'tok_a3_kalinas', name: 'Kalinas', xPct: 65.5, yPct: 22.5, hp: 58, maxHp: 58, ac: 15, avatarUrl: TOK.kalinas }),
-      makeToken({ id: 'tok_a3_daniella', name: 'Daniella', xPct: 65.5, yPct: 28.5, hp: 44, maxHp: 44, ac: 14, avatarUrl: TOK.daniella }),
-      makeToken({ id: 'tok_a3_alana', name: 'Alana', xPct: 81.0, yPct: 23.0, hp: 22, maxHp: 22, ac: 13, avatarUrl: TOK.alana }),
-      makeToken({ id: 'tok_a3_farsi', name: 'Farsi', xPct: 81.0, yPct: 28.5, hp: 24, maxHp: 24, ac: 12, avatarUrl: TOK.farsi }),
-      makeToken({ id: 'tok_a3_william', name: 'William', xPct: 79.5, yPct: 33.0, hp: 16, maxHp: 16, ac: 12, avatarUrl: TOK.william }),
-      makeToken({ id: 'tok_a3_gunnar', name: 'Gunnar', xPct: 68.0, yPct: 32.5, hp: 16, maxHp: 16, ac: 12, avatarUrl: TOK.gunnar }),
-      // APL 5 Parasitic Combat hostiles (with custom mutated Thomas portrait!)
-      makeToken({ id: 'tok_a3_thomas_inf', name: 'Thomas (Inf)', xPct: 72.5, yPct: 25.0, category: 'monster', isMonster: true, hp: 44, maxHp: 44, ac: 14, avatarUrl: TOK.thomasMutated, monsterId: 'osmorton-infected-sailor' }),
-      makeToken({ id: 'tok_a3_spined', name: 'Spined Devil', xPct: 75.5, yPct: 24.5, category: 'monster', isMonster: true, hp: 22, maxHp: 22, ac: 13, avatarUrl: TOK.spinedDevil }),
-      makeToken({ id: 'tok_a3_ooze1', name: 'Ooze 1', xPct: 70.0, yPct: 23.0, category: 'monster', isMonster: true, hp: 22, maxHp: 22, ac: 11, avatarUrl: TOK.lesserOoze, monsterId: 'osmorton-lesser-infected-blood-ooze' }),
-      makeToken({ id: 'tok_a3_ooze2', name: 'Ooze 2', xPct: 75.5, yPct: 28.5, category: 'monster', isMonster: true, hp: 22, maxHp: 22, ac: 11, avatarUrl: TOK.lesserOoze, monsterId: 'osmorton-lesser-infected-blood-ooze' }),
-      makeToken({ id: 'tok_a3_ooze3', name: 'Ooze 3', xPct: 71.5, yPct: 29.5, category: 'monster', isMonster: true, hp: 22, maxHp: 22, ac: 11, avatarUrl: TOK.lesserOoze, monsterId: 'osmorton-lesser-infected-blood-ooze' }),
-      makeToken({ id: 'tok_a3_ooze4', name: 'Ooze 4', xPct: 74.5, yPct: 32.5, category: 'monster', isMonster: true, hp: 22, maxHp: 22, ac: 11, avatarUrl: TOK.lesserOoze, monsterId: 'osmorton-lesser-infected-blood-ooze' }),
-    ],
+    roomAnnotations: buildZonesForScene(
+      SCENE_3_ID,
+      {
+        L2: [
+          makeToken({ id: 'tok_a3_kalinas', name: 'Kalinas', xPct: 65.5, yPct: 22.5, hp: 58, maxHp: 58, ac: 15, avatarUrl: TOK.kalinas }),
+          makeToken({ id: 'tok_a3_daniella', name: 'Daniella', xPct: 65.5, yPct: 28.5, hp: 44, maxHp: 44, ac: 14, avatarUrl: TOK.daniella }),
+          makeToken({ id: 'tok_a3_alana', name: 'Alana', xPct: 81.0, yPct: 23.0, hp: 22, maxHp: 22, ac: 13, avatarUrl: TOK.alana }),
+          makeToken({ id: 'tok_a3_farsi', name: 'Farsi', xPct: 81.0, yPct: 28.5, hp: 24, maxHp: 24, ac: 12, avatarUrl: TOK.farsi }),
+          makeToken({ id: 'tok_a3_william', name: 'William', xPct: 79.5, yPct: 33.0, hp: 16, maxHp: 16, ac: 12, avatarUrl: TOK.william }),
+          makeToken({ id: 'tok_a3_gunnar', name: 'Gunnar', xPct: 68.0, yPct: 32.5, hp: 16, maxHp: 16, ac: 12, avatarUrl: TOK.gunnar }),
+          makeToken({ id: 'tok_a3_thomas_inf', name: 'Thomas (Inf)', xPct: 72.5, yPct: 25.0, category: 'monster', isMonster: true, hp: 44, maxHp: 44, ac: 14, avatarUrl: TOK.thomasMutated, monsterId: 'osmorton-infected-sailor' }),
+          makeToken({ id: 'tok_a3_spined', name: 'Spined Devil', xPct: 75.5, yPct: 24.5, category: 'monster', isMonster: true, hp: 22, maxHp: 22, ac: 13, avatarUrl: TOK.spinedDevil }),
+          makeToken({ id: 'tok_a3_ooze1', name: 'Ooze 1', xPct: 70.0, yPct: 23.0, category: 'monster', isMonster: true, hp: 22, maxHp: 22, ac: 11, avatarUrl: TOK.lesserOoze, monsterId: 'osmorton-lesser-infected-blood-ooze' }),
+          makeToken({ id: 'tok_a3_ooze2', name: 'Ooze 2', xPct: 75.5, yPct: 28.5, category: 'monster', isMonster: true, hp: 22, maxHp: 22, ac: 11, avatarUrl: TOK.lesserOoze, monsterId: 'osmorton-lesser-infected-blood-ooze' }),
+          makeToken({ id: 'tok_a3_ooze3', name: 'Ooze 3', xPct: 71.5, yPct: 29.5, category: 'monster', isMonster: true, hp: 22, maxHp: 22, ac: 11, avatarUrl: TOK.lesserOoze, monsterId: 'osmorton-lesser-infected-blood-ooze' }),
+          makeToken({ id: 'tok_a3_ooze4', name: 'Ooze 4', xPct: 74.5, yPct: 32.5, category: 'monster', isMonster: true, hp: 22, maxHp: 22, ac: 11, avatarUrl: TOK.lesserOoze, monsterId: 'osmorton-lesser-infected-blood-ooze' }),
+        ],
+      },
+      {
+        L2: [
+          { id: 'a3_fx_blood_pool', type: 'toxic', x: 72.5, y: 27.5, radius: 8.0, intensity: 1.3, speed: 1.15, opacity: 0.42, color: '#991b1b', label: 'Infected Blood Ooze Pool (L2)' },
+          { id: 'a3_fx_thomas_burst', type: 'arcane', x: 72.5, y: 25.0, radius: 4.2, intensity: 1.2, speed: 1.35, opacity: 0.45, color: '#dc2626', label: 'Thomas Split-Jaw Eruption' },
+        ],
+      }
+    ),
+    tokens: [],
     updatedAt: NOW,
   },
   {
@@ -1599,16 +1628,42 @@ const SCENES = [
       'ACT IV — NIGHTTIME SAHUAGIN ASSAULT (Day 2 Night, APL 5)',
       '',
       '[VTT WOW CUES]:',
+      '• ROOM ZONE TRAYS: Open M2 (Main Deck) to 1-click "Deploy All" when the Sahuagin climb over the rails (with their oil slick FX!), Q1 for Kalinas, Q2 for Alana, and L4 for detained Gunnar.',
       '• WEATHER & LIGHTING ALREADY LIVE: Rain FX + Dim Night Lighting + Glowing Deck Lanterns are active! Pair with Storm / Naval Combat music in Audio Jukebox.',
       '• INTERACTIVE HAZARD ZONES: Port & Starboard "Shark-Infested Black Waters" Hazard Zones flank the Main Deck rails—use them when Sahuagin grapple & throw crew overboard (DC 12 Str save or 2d6 piercing shark bite + black oil!).',
       '• NO PEACEFUL OPTION: Before players can negotiate with the oil-covered sahuagin, Daniella fires her crossbow to force combat!',
-      '• SECRET WHISPERS: During the chaotic fight, message the infected PC privately if they want to sneak a bite/blood contact on an isolated ally.',
       '',
-      'SCALING: APL 5 (pre-placed): 6x Sahuagin, 2x Priestess | APL 6: +1 Water Weird | APL 7: 4x Sahuagin, 1x Priestess, 1x Baron | APL 8: 4x Sahuagin, 2x Priestesses, 1x Baron. Advance to Act V!',
+      'SCALING: APL 5 (staged): 6x Sahuagin, 2x Priestess | APL 6: +1 Water Weird | APL 7: 4x Sahuagin, 1x Priestess, 1x Baron | APL 8: 4x Sahuagin, 2x Priestesses, 1x Baron. Advance to Act V!',
     ].join('\n'),
     walls: SHIP_WALLS,
     roomAnnotations: [
-      ...buildZonesForScene(SCENE_4_ID),
+      ...buildZonesForScene(
+        SCENE_4_ID,
+        {
+          Q1: [makeToken({ id: 'tok_a4_kalinas', name: 'Kalinas', xPct: 59.5, yPct: 68.5, hp: 58, maxHp: 58, ac: 15, avatarUrl: TOK.kalinas })],
+          Q2: [makeToken({ id: 'tok_a4_alana', name: 'Alana', xPct: 87.5, yPct: 68.5, hp: 22, maxHp: 22, ac: 13, avatarUrl: TOK.alana })],
+          L4: [makeToken({ id: 'tok_a4_gunnar', name: 'Gunnar', xPct: 66.5, yPct: 40.5, hp: 16, maxHp: 16, ac: 12, avatarUrl: TOK.gunnar })],
+          M2: [
+            makeToken({ id: 'tok_a4_daniella', name: 'Daniella', xPct: 14.5, yPct: 68.5, hp: 44, maxHp: 44, ac: 14, avatarUrl: TOK.daniella }),
+            makeToken({ id: 'tok_a4_farsi', name: 'Farsi', xPct: 17.5, yPct: 73.5, hp: 24, maxHp: 24, ac: 12, avatarUrl: TOK.farsi }),
+            makeToken({ id: 'tok_a4_william', name: 'William', xPct: 17.5, yPct: 63.5, hp: 16, maxHp: 16, ac: 12, avatarUrl: TOK.william }),
+            makeToken({ id: 'tok_a4_sah1', name: 'Sahuagin 1', xPct: 16.0, yPct: 56.0, category: 'monster', isMonster: true, hp: 22, maxHp: 22, ac: 12, avatarUrl: TOK.sahuagin }),
+            makeToken({ id: 'tok_a4_sah2', name: 'Sahuagin 2', xPct: 22.5, yPct: 55.5, category: 'monster', isMonster: true, hp: 22, maxHp: 22, ac: 12, avatarUrl: TOK.sahuagin }),
+            makeToken({ id: 'tok_a4_sah3', name: 'Sahuagin 3', xPct: 29.5, yPct: 57.0, category: 'monster', isMonster: true, hp: 22, maxHp: 22, ac: 12, avatarUrl: TOK.sahuagin }),
+            makeToken({ id: 'tok_a4_sah4', name: 'Sahuagin 4', xPct: 16.0, yPct: 81.0, category: 'monster', isMonster: true, hp: 22, maxHp: 22, ac: 12, avatarUrl: TOK.sahuagin }),
+            makeToken({ id: 'tok_a4_sah5', name: 'Sahuagin 5', xPct: 22.5, yPct: 81.5, category: 'monster', isMonster: true, hp: 22, maxHp: 22, ac: 12, avatarUrl: TOK.sahuagin }),
+            makeToken({ id: 'tok_a4_sah6', name: 'Sahuagin 6', xPct: 29.5, yPct: 80.0, category: 'monster', isMonster: true, hp: 22, maxHp: 22, ac: 12, avatarUrl: TOK.sahuagin }),
+            makeToken({ id: 'tok_a4_priest1', name: 'Priestess 1', xPct: 26.0, yPct: 60.5, category: 'monster', isMonster: true, hp: 33, maxHp: 33, ac: 12, avatarUrl: TOK.sahuaginPriestess }),
+            makeToken({ id: 'tok_a4_priest2', name: 'Priestess 2', xPct: 26.0, yPct: 76.5, category: 'monster', isMonster: true, hp: 33, maxHp: 33, ac: 12, avatarUrl: TOK.sahuaginPriestess }),
+          ],
+        },
+        {
+          M2: [
+            { id: 'a4_fx_oil_port', type: 'toxic', x: 22, y: 55.5, radius: 6.0, intensity: 0.95, speed: 1.1, opacity: 0.35, color: '#0f766e', label: 'Sahuagin Black Oil Slick (Port)' },
+            { id: 'a4_fx_oil_stbd', type: 'toxic', x: 22, y: 80.5, radius: 6.0, intensity: 0.95, speed: 1.1, opacity: 0.35, color: '#0f766e', label: 'Sahuagin Black Oil Slick (Stbd)' },
+          ],
+        }
+      ),
       makeHazard(
         `hz_${SCENE_4_ID}_port_sharks`,
         SCENE_4_ID,
@@ -1624,24 +1679,7 @@ const SCENES = [
         'Sahuagin attempt to grapple and toss crew over the starboard rail into waiting sharks and infected black oil. Entering requires DC 12 Strength (Athletics) to climb back up, or take 2d6 piercing shark damage and risk black-oil exposure.'
       ),
     ],
-    tokens: [
-      // Crew on deck (Thomas is dead; Gunnar is detained in L4)
-      makeToken({ id: 'tok_a4_kalinas', name: 'Kalinas', xPct: 59.5, yPct: 68.5, hp: 58, maxHp: 58, ac: 15, avatarUrl: TOK.kalinas }),
-      makeToken({ id: 'tok_a4_daniella', name: 'Daniella', xPct: 14.5, yPct: 68.5, hp: 44, maxHp: 44, ac: 14, avatarUrl: TOK.daniella }),
-      makeToken({ id: 'tok_a4_alana', name: 'Alana', xPct: 87.5, yPct: 68.5, hp: 22, maxHp: 22, ac: 13, avatarUrl: TOK.alana }),
-      makeToken({ id: 'tok_a4_farsi', name: 'Farsi', xPct: 17.5, yPct: 73.5, hp: 24, maxHp: 24, ac: 12, avatarUrl: TOK.farsi }),
-      makeToken({ id: 'tok_a4_william', name: 'William', xPct: 17.5, yPct: 63.5, hp: 16, maxHp: 16, ac: 12, avatarUrl: TOK.william }),
-      makeToken({ id: 'tok_a4_gunnar', name: 'Gunnar', xPct: 66.5, yPct: 40.5, hp: 16, maxHp: 16, ac: 12, avatarUrl: TOK.gunnar }),
-      // APL 5 Sahuagin boarding Main Deck rails
-      makeToken({ id: 'tok_a4_sah1', name: 'Sahuagin 1', xPct: 16.0, yPct: 56.0, category: 'monster', isMonster: true, hp: 22, maxHp: 22, ac: 12, avatarUrl: TOK.sahuagin }),
-      makeToken({ id: 'tok_a4_sah2', name: 'Sahuagin 2', xPct: 22.5, yPct: 55.5, category: 'monster', isMonster: true, hp: 22, maxHp: 22, ac: 12, avatarUrl: TOK.sahuagin }),
-      makeToken({ id: 'tok_a4_sah3', name: 'Sahuagin 3', xPct: 29.5, yPct: 57.0, category: 'monster', isMonster: true, hp: 22, maxHp: 22, ac: 12, avatarUrl: TOK.sahuagin }),
-      makeToken({ id: 'tok_a4_sah4', name: 'Sahuagin 4', xPct: 16.0, yPct: 81.0, category: 'monster', isMonster: true, hp: 22, maxHp: 22, ac: 12, avatarUrl: TOK.sahuagin }),
-      makeToken({ id: 'tok_a4_sah5', name: 'Sahuagin 5', xPct: 22.5, yPct: 81.5, category: 'monster', isMonster: true, hp: 22, maxHp: 22, ac: 12, avatarUrl: TOK.sahuagin }),
-      makeToken({ id: 'tok_a4_sah6', name: 'Sahuagin 6', xPct: 29.5, yPct: 80.0, category: 'monster', isMonster: true, hp: 22, maxHp: 22, ac: 12, avatarUrl: TOK.sahuagin }),
-      makeToken({ id: 'tok_a4_priest1', name: 'Priestess 1', xPct: 26.0, yPct: 60.5, category: 'monster', isMonster: true, hp: 33, maxHp: 33, ac: 12, avatarUrl: TOK.sahuaginPriestess }),
-      makeToken({ id: 'tok_a4_priest2', name: 'Priestess 2', xPct: 26.0, yPct: 76.5, category: 'monster', isMonster: true, hp: 33, maxHp: 33, ac: 12, avatarUrl: TOK.sahuaginPriestess }),
-    ],
+    tokens: [],
     updatedAt: NOW,
   },
   {
@@ -1673,28 +1711,35 @@ const SCENES = [
       'ACT V — POISON REVEAL & DRUSTAN\'S LAST STAND (Days 3–4 Climax)',
       '',
       '[VTT WOW CUES]:',
+      '• ROOM ZONE TRAYS: L2 holds surviving crew, Daniella (Inf), optional Ooze 1–2, and her green Poison Haze FX; L4 holds Gunnar (Inf) & Breakout FX; Q1 holds Kalinas & his Helm Beacon FX. Deploy each room right on cue!',
       '• DAY 3 HANDOUT: Open Handouts and click "Present to Party" on "The Uncharted Lonely Island" when Kalinas proposes marooning the infected (his secret test—watch Daniella pile blame!).',
-      '• DAY 3 DINNER REVEAL (TTS Female NPC): Kalinas tearfully accuses Daniella -> she calmly reveals the SLOW-ACTING POISON in the meal as her skin splits with tentacles (her custom mutated portrait is live on L2!).',
-      '• DAY 4 CLIMAX (Audio Jukebox -> Final Boss): Kalinas knocks Daniella out, retreats to Helm Q1, and threatens to scuttle the ship. Tell all infected PCs their minds snap to survival instincts -> Roll Initiative in Combat Tracker!',
-      '• OPTIONAL REINFORCEMENTS: If the party is crushing the infected, unhide "Ooze 1" & "Ooze 2" (Eye icon) in Mess Hall L2!',
+      '• DAY 3 DINNER REVEAL (TTS Female NPC): Kalinas tearfully accuses Daniella -> deploy her mutated portrait & Poison Haze FX in L2 as she smiles and reveals the slow-acting poison!',
+      '• DAY 4 CLIMAX (Audio Jukebox -> Final Boss): Deploy Kalinas & Helm Beacon in Q1 when he threatens to scuttle the ship. Tell all infected PCs their minds snap to survival instincts -> Roll Initiative!',
       '',
       'EPILOGUE IN TERGARON: Cure poison via Paladin/Cleric, priest, or Vileblood Antidote. APL 5 Reward: 1,000 gp & 4,000 XP/player (APL 6: 1,200 gp + +1 weapon; APL 7: 2,000 gp + +1 weapon; APL 8: 2,500 gp + +1 armor). Finish with the "To Be Continued?" jerky-eating townsfolk hook!',
     ].join('\n'),
     walls: SHIP_WALLS,
-    roomAnnotations: buildZonesForScene(SCENE_5_ID),
-    tokens: [
-      // Surviving innocent crew
-      makeToken({ id: 'tok_a5_kalinas', name: 'Kalinas', xPct: 59.5, yPct: 68.5, hp: 58, maxHp: 58, ac: 15, avatarUrl: TOK.kalinas }),
-      makeToken({ id: 'tok_a5_alana', name: 'Alana', xPct: 79.0, yPct: 24.5, hp: 22, maxHp: 22, ac: 13, avatarUrl: TOK.alana }),
-      makeToken({ id: 'tok_a5_farsi', name: 'Farsi', xPct: 66.0, yPct: 24.0, hp: 24, maxHp: 24, ac: 12, avatarUrl: TOK.farsi }),
-      makeToken({ id: 'tok_a5_william', name: 'William', xPct: 66.0, yPct: 30.0, hp: 16, maxHp: 16, ac: 12, avatarUrl: TOK.william }),
-      // Infected climax threats (with custom mutated Daniella portrait!)
-      makeToken({ id: 'tok_a5_daniella_inf', name: 'Daniella (Inf)', xPct: 71.5, yPct: 26.5, category: 'monster', isMonster: true, hp: 44, maxHp: 44, ac: 14, avatarUrl: TOK.daniellaMutated, monsterId: 'osmorton-infected-sailor' }),
-      makeToken({ id: 'tok_a5_gunnar_inf', name: 'Gunnar (Inf)', xPct: 66.5, yPct: 40.5, category: 'monster', isMonster: true, hp: 44, maxHp: 44, ac: 14, avatarUrl: TOK.gunnarMutated, monsterId: 'osmorton-infected-sailor' }),
-      // Optional hidden blood ooze reinforcements
-      makeToken({ id: 'tok_a5_ooze1', name: 'Ooze 1', xPct: 74.5, yPct: 24.5, category: 'monster', isMonster: true, hp: 22, maxHp: 22, ac: 11, avatarUrl: TOK.lesserOoze, monsterId: 'osmorton-lesser-infected-blood-ooze', hidden: true }),
-      makeToken({ id: 'tok_a5_ooze2', name: 'Ooze 2', xPct: 74.5, yPct: 29.5, category: 'monster', isMonster: true, hp: 22, maxHp: 22, ac: 11, avatarUrl: TOK.lesserOoze, monsterId: 'osmorton-lesser-infected-blood-ooze', hidden: true }),
-    ],
+    roomAnnotations: buildZonesForScene(
+      SCENE_5_ID,
+      {
+        Q1: [makeToken({ id: 'tok_a5_kalinas', name: 'Kalinas', xPct: 59.5, yPct: 68.5, hp: 58, maxHp: 58, ac: 15, avatarUrl: TOK.kalinas })],
+        L4: [makeToken({ id: 'tok_a5_gunnar_inf', name: 'Gunnar (Inf)', xPct: 66.5, yPct: 40.5, category: 'monster', isMonster: true, hp: 44, maxHp: 44, ac: 14, avatarUrl: TOK.gunnarMutated, monsterId: 'osmorton-infected-sailor' })],
+        L2: [
+          makeToken({ id: 'tok_a5_alana', name: 'Alana', xPct: 79.0, yPct: 24.5, hp: 22, maxHp: 22, ac: 13, avatarUrl: TOK.alana }),
+          makeToken({ id: 'tok_a5_farsi', name: 'Farsi', xPct: 66.0, yPct: 24.0, hp: 24, maxHp: 24, ac: 12, avatarUrl: TOK.farsi }),
+          makeToken({ id: 'tok_a5_william', name: 'William', xPct: 66.0, yPct: 30.0, hp: 16, maxHp: 16, ac: 12, avatarUrl: TOK.william }),
+          makeToken({ id: 'tok_a5_daniella_inf', name: 'Daniella (Inf)', xPct: 71.5, yPct: 26.5, category: 'monster', isMonster: true, hp: 44, maxHp: 44, ac: 14, avatarUrl: TOK.daniellaMutated, monsterId: 'osmorton-infected-sailor' }),
+          makeToken({ id: 'tok_a5_ooze1', name: 'Ooze 1', xPct: 74.5, yPct: 24.5, category: 'monster', isMonster: true, hp: 22, maxHp: 22, ac: 11, avatarUrl: TOK.lesserOoze, monsterId: 'osmorton-lesser-infected-blood-ooze', hidden: true }),
+          makeToken({ id: 'tok_a5_ooze2', name: 'Ooze 2', xPct: 74.5, yPct: 29.5, category: 'monster', isMonster: true, hp: 22, maxHp: 22, ac: 11, avatarUrl: TOK.lesserOoze, monsterId: 'osmorton-lesser-infected-blood-ooze', hidden: true }),
+        ],
+      },
+      {
+        L2: [{ id: 'a5_fx_poison_mess', type: 'toxic', x: 71.5, y: 26.5, radius: 7.5, intensity: 1.1, speed: 0.85, opacity: 0.36, color: '#15803d', label: 'Daniella\'s Poison Haze (L2)' }],
+        L4: [{ id: 'a5_fx_brig_breakout', type: 'arcane', x: 66.5, y: 40.5, radius: 4.2, intensity: 1.1, speed: 1.2, opacity: 0.38, color: '#b91c1c', label: 'Infected Gunnar Breakout (L4)' }],
+        Q1: [{ id: 'a5_fx_helm_beacon', type: 'torch', x: 59.5, y: 68.5, radius: 6.2, intensity: 1.25, speed: 1.0, opacity: 0.85, color: '#fbbf24', label: 'Drustan\'s Last Stand Helm Beacon' }],
+      }
+    ),
+    tokens: [],
     updatedAt: NOW,
   },
 ];

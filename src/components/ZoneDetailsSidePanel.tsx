@@ -23,8 +23,10 @@ import {
   RotateCcw
 } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
-import { RoomAnnotation } from '../types';
+import { RoomAnnotation, AnimatedFeature } from '../types';
+import type { SceneToken } from '../lib/firebase';
 import { fetchZoneDetails } from '../lib/firebase';
+import { RoomZoneTraySection } from './RoomZoneTraySection';
 import { chatWithLore } from '../services/aiService';
 import { NARRATION_VOICES, audioNarration, useAudioNarration } from '../services/audioNarrationService';
 import { toast } from 'sonner';
@@ -44,6 +46,17 @@ interface ZoneDetailsSidePanelProps {
   campaignId?: string;
   sceneId?: string;
   onOpenBriefing?: (zone: RoomAnnotation) => void;
+  liveTokens?: any[];
+  liveAnimatedFeatures?: AnimatedFeature[];
+  selectedTokenId?: string | null;
+  onDeployStagedToken?: (zone: RoomAnnotation, token: SceneToken) => void;
+  onRecallStagedToken?: (zone: RoomAnnotation, tokenId: string) => void;
+  onDeployStagedEffect?: (zone: RoomAnnotation, effect: AnimatedFeature) => void;
+  onRecallStagedEffect?: (zone: RoomAnnotation, effectId: string) => void;
+  onDeployAllInRoom?: (zone: RoomAnnotation) => void;
+  onRecallAllInRoom?: (zone: RoomAnnotation) => void;
+  onStashSelectedToken?: (zone: RoomAnnotation) => void;
+  onUpdateZone?: (updatedZone: RoomAnnotation) => void;
 }
 
 export const ZoneDetailsSidePanel: React.FC<ZoneDetailsSidePanelProps> = ({
@@ -60,7 +73,18 @@ export const ZoneDetailsSidePanel: React.FC<ZoneDetailsSidePanelProps> = ({
   loreSources = [],
   campaignId,
   sceneId,
-  onOpenBriefing
+  onOpenBriefing,
+  liveTokens = [],
+  liveAnimatedFeatures = [],
+  selectedTokenId = null,
+  onDeployStagedToken,
+  onRecallStagedToken,
+  onDeployStagedEffect,
+  onRecallStagedEffect,
+  onDeployAllInRoom,
+  onRecallAllInRoom,
+  onStashSelectedToken,
+  onUpdateZone,
 }) => {
   const [activeZone, setActiveZone] = useState<RoomAnnotation | null>(zone);
   const [isLoadingFirestore, setIsLoadingFirestore] = useState(false);
@@ -383,6 +407,22 @@ Focus strictly on module lore.`;
             </div>
           )}
         </div>
+
+        {/* Room Zone Tray (Staged NPCs, Enemies & Room Effects) */}
+        <RoomZoneTraySection
+          zone={activeZone}
+          liveTokens={liveTokens}
+          liveAnimatedFeatures={liveAnimatedFeatures}
+          selectedTokenId={selectedTokenId}
+          onDeployStagedToken={onDeployStagedToken}
+          onRecallStagedToken={onRecallStagedToken}
+          onDeployStagedEffect={onDeployStagedEffect}
+          onRecallStagedEffect={onRecallStagedEffect}
+          onDeployAllInRoom={onDeployAllInRoom}
+          onRecallAllInRoom={onRecallAllInRoom}
+          onStashSelectedToken={onStashSelectedToken}
+          onUpdateZone={onUpdateZone}
+        />
 
         {/* DM Notes & Secrets */}
         <div className="space-y-2">
