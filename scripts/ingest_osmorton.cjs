@@ -143,7 +143,7 @@ function makeHazard(id, sceneId, label, xPct, yPct, wPct, hPct, dmNotes) {
   };
 }
 
-function makeToken({ id, name, xPct, yPct, size = 1, category = 'ally', isPlayer = false, isMonster = false, hp = 20, maxHp = 20, ac = 12, avatarUrl = '', monsterId = undefined, characterId = undefined, hidden = false, speed = 30 }) {
+function makeToken({ id, name, xPct, yPct, size = 1, category = 'ally', isPlayer = false, isMonster = false, hp = 20, maxHp = 20, ac = 12, avatarUrl = '', monsterId = undefined, characterId = undefined, ddbCharacterId = undefined, visionRadius = 60, hidden = false, speed = 30 }) {
   const tok = {
     id,
     name,
@@ -162,10 +162,11 @@ function makeToken({ id, name, xPct, yPct, size = 1, category = 'ally', isPlayer
     speed,
     hidden,
     visionEnabled: !isMonster,
-    visionRadius: 60,
+    visionRadius,
   };
   if (monsterId) tok.monsterId = monsterId;
   if (characterId) tok.characterId = characterId;
+  if (ddbCharacterId) tok.ddbCharacterId = ddbCharacterId;
   return tok;
 }
 
@@ -183,9 +184,68 @@ const makeRumToken = (actPrefix, xPct = 7.5, yPct = 68.5) =>
     maxHp: 67,
     ac: 14,
     speed: 40,
+    visionRadius: 60,
     avatarUrl: TOK.rum,
     characterId: 'char_rum_coastal_crusher',
   });
+
+const makeOsmortonPartyTokens = (actPrefix) => [
+  makeRumToken(actPrefix, 7.5, 68.5),
+  makeToken({
+    id: `tok_${actPrefix}_harri`,
+    name: "Harri Co'Vert",
+    xPct: 12.5,
+    yPct: 65.5,
+    size: 1,
+    category: 'character',
+    isPlayer: true,
+    isMonster: false,
+    hp: 76,
+    maxHp: 76,
+    ac: 16,
+    speed: 30,
+    visionRadius: 120,
+    avatarUrl: 'https://img1.wsimg.com/isteam/ip/ae0194f8-656a-49f5-ac8e-6a453300a6df/Varrak.png/:/rs=w:1440,h:1440',
+    characterId: 'char_ddb_64705483',
+    ddbCharacterId: '64705483',
+  }),
+  makeToken({
+    id: `tok_${actPrefix}_oraan`,
+    name: 'Oraan',
+    xPct: 12.5,
+    yPct: 71.5,
+    size: 1,
+    category: 'character',
+    isPlayer: true,
+    isMonster: false,
+    hp: 58,
+    maxHp: 58,
+    ac: 16,
+    speed: 30,
+    visionRadius: 60,
+    avatarUrl: 'https://www.dndbeyond.com/avatars/22616/155/1581111423-64771104.jpeg?width=150&height=150&fit=crop&quality=95&auto=webp',
+    characterId: 'char_ddb_64771104',
+    ddbCharacterId: '64771104',
+  }),
+  makeToken({
+    id: `tok_${actPrefix}_yelfir`,
+    name: 'Yelfir Amberbell',
+    xPct: 15.5,
+    yPct: 68.5,
+    size: 1,
+    category: 'character',
+    isPlayer: true,
+    isMonster: false,
+    hp: 58,
+    maxHp: 58,
+    ac: 16,
+    speed: 30,
+    visionRadius: 120,
+    avatarUrl: 'https://www.dndbeyond.com/avatars/22591/736/1581111423-64700252.jpeg?width=150&height=150&fit=crop&quality=95&auto=webp',
+    characterId: 'char_ddb_64700252',
+    ddbCharacterId: '64700252',
+  }),
+];
 
 // ---------------------------------------------------------------------------
 // 1. CUSTOM MONSTERS (PDF pp. 14-15)
@@ -1464,7 +1524,7 @@ const SCENES = [
     roomAnnotations: buildZonesForScene(
       SCENE_1_ID,
       {
-        M1: [makeRumToken('a1', 7.5, 68.5)],
+        M1: makeOsmortonPartyTokens('a1'),
         Q1: [makeToken({ id: 'tok_a1_kalinas', name: 'Kalinas', xPct: 59.5, yPct: 68.5, hp: 58, maxHp: 58, ac: 15, avatarUrl: TOK.kalinas })],
         Q2: [makeToken({ id: 'tok_a1_alana', name: 'Alana', xPct: 89.0, yPct: 68.5, hp: 22, maxHp: 22, ac: 13, avatarUrl: TOK.alana })],
         L2: [makeToken({ id: 'tok_a1_farsi', name: 'Farsi', xPct: 69.5, yPct: 24.5, hp: 24, maxHp: 24, ac: 12, avatarUrl: TOK.farsi })],
@@ -1526,7 +1586,7 @@ const SCENES = [
     roomAnnotations: buildZonesForScene(
       SCENE_2_ID,
       {
-        M1: [makeRumToken('a2', 7.5, 68.5)],
+        M1: makeOsmortonPartyTokens('a2'),
         L2: [
           makeToken({ id: 'tok_a2_kalinas', name: 'Kalinas', xPct: 71.0, yPct: 24.5, hp: 58, maxHp: 58, ac: 15, avatarUrl: TOK.kalinas }),
           makeToken({ id: 'tok_a2_daniella', name: 'Daniella', xPct: 68.0, yPct: 24.5, hp: 44, maxHp: 44, ac: 14, avatarUrl: TOK.daniella }),
@@ -1586,7 +1646,7 @@ const SCENES = [
     roomAnnotations: buildZonesForScene(
       SCENE_3_ID,
       {
-        M1: [makeRumToken('a3', 7.5, 68.5)],
+        M1: makeOsmortonPartyTokens('a3'),
         L2: [
           makeToken({ id: 'tok_a3_kalinas', name: 'Kalinas', xPct: 65.5, yPct: 22.5, hp: 58, maxHp: 58, ac: 15, avatarUrl: TOK.kalinas }),
           makeToken({ id: 'tok_a3_daniella', name: 'Daniella', xPct: 65.5, yPct: 28.5, hp: 44, maxHp: 44, ac: 14, avatarUrl: TOK.daniella }),
@@ -1653,7 +1713,7 @@ const SCENES = [
       ...buildZonesForScene(
         SCENE_4_ID,
         {
-          M1: [makeRumToken('a4', 7.5, 68.5)],
+          M1: makeOsmortonPartyTokens('a4'),
           Q1: [makeToken({ id: 'tok_a4_kalinas', name: 'Kalinas', xPct: 59.5, yPct: 68.5, hp: 58, maxHp: 58, ac: 15, avatarUrl: TOK.kalinas })],
           Q2: [makeToken({ id: 'tok_a4_alana', name: 'Alana', xPct: 87.5, yPct: 68.5, hp: 22, maxHp: 22, ac: 13, avatarUrl: TOK.alana })],
           L4: [makeToken({ id: 'tok_a4_gunnar', name: 'Gunnar', xPct: 66.5, yPct: 40.5, hp: 16, maxHp: 16, ac: 12, avatarUrl: TOK.gunnar })],
@@ -1736,7 +1796,7 @@ const SCENES = [
     roomAnnotations: buildZonesForScene(
       SCENE_5_ID,
       {
-        M1: [makeRumToken('a5', 7.5, 68.5)],
+        M1: makeOsmortonPartyTokens('a5'),
         Q1: [makeToken({ id: 'tok_a5_kalinas', name: 'Kalinas', xPct: 59.5, yPct: 68.5, hp: 58, maxHp: 58, ac: 15, avatarUrl: TOK.kalinas })],
         L4: [makeToken({ id: 'tok_a5_gunnar_inf', name: 'Gunnar (Inf)', xPct: 66.5, yPct: 40.5, category: 'monster', isMonster: true, hp: 44, maxHp: 44, ac: 14, avatarUrl: TOK.gunnarMutated, monsterId: 'osmorton-infected-sailor' })],
         L2: [
