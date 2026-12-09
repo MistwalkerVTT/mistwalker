@@ -14,6 +14,7 @@ export const KNOWN_DDB_CAMPAIGNS: Record<string, string> = {
   '1882472': 'Nocturne',
   '2227357': 'Waterdeep: Dragon Heist',
   '2563977': 'Aboard the Osmorton',
+  '8290280': 'Osmorton',
   '3926123': 'Strixhaven',
   '4820027': 'Acquisitions Incorporated',
   '7047029': 'The Black Soil',

@@ -2630,7 +2630,7 @@ export const JB2A_REGISTRY: Jb2aAssetDefinition[] = [
   {
     "id": "heat_metal",
     "name": "Heat Metal",
-    "label": "Heat Metal / Fire Shield (Searing Aura)",
+    "label": "Heat Metal (Searing Aura)",
     "level": 2,
     "school": "transmutation",
     "paradigm": "aura",
@@ -2645,7 +2645,7 @@ export const JB2A_REGISTRY: Jb2aAssetDefinition[] = [
     "isPersistent": true,
     "blendMode": "screen",
     "soundKey": "heat_metal_sizzle",
-    "tags": ["heat metal", "fire shield", "searing", "burning armor", "red hot"],
+    "tags": ["heat metal", "searing", "burning armor", "red hot"],
     "render3d": { "projection": "token_aura", "elevationFt": 0.2 }
   },
   {
@@ -3828,6 +3828,214 @@ export const JB2A_REGISTRY: Jb2aAssetDefinition[] = [
     "soundKey": "arcane_staff_blast",
     "tags": ["rod of the pact keeper, +2", "rod of the pact keeper", "pact keeper"],
     "render3d": { "projection": "billboard", "elevationFt": 2.5 }
+  },
+  {
+    "id": "shape_water",
+    "name": "Shape Water",
+    "label": "Shape Water (5ft Water Transmutation)",
+    "level": 0,
+    "school": "transmutation",
+    "paradigm": "point",
+    "shape": "circle",
+    "targetType": "point",
+    "rangeFt": 30,
+    "defaultSizeFt": 5,
+    "color": "#38bdf8",
+    "webm": "/jb2a/Library/Generic/Cast/CastWater02_01_Regular_Blue_400x400.webm",
+    "thumb": "/jb2a/Library/Generic/Cast/CastWater02_01_Regular_Blue_400x400.webm",
+    "loopWebm": "/jb2a/Library/Generic/Liquid/LiquidBlob01_01_Regular_Blue_400x400.webm",
+    "isPersistent": false,
+    "blendMode": "screen",
+    "soundKey": "water_splash",
+    "tags": ["shape water", "water shaping", "manipulate water", "water cantrip"],
+    "render3d": { "projection": "ground", "elevationFt": 0.25 }
+  },
+  {
+    "id": "thunderclap",
+    "name": "Thunderclap",
+    "label": "Thunderclap (5ft Centered Emanation)",
+    "level": 0,
+    "school": "evocation",
+    "paradigm": "point",
+    "shape": "circle",
+    "targetType": "self",
+    "rangeFt": 0,
+    "defaultSizeFt": 10,
+    "color": "#60a5fa",
+    "webm": "/jb2a/Library/1st_Level/Thunderwave/Thunderwave_01_Bright_Blue_Center_600x600.webm",
+    "thumb": "/jb2a/Library/1st_Level/Thunderwave/Thunderwave_01_Bright_Blue_Center_600x600.webm",
+    "isPersistent": false,
+    "blendMode": "screen",
+    "soundKey": "thunder_boom",
+    "tags": ["thunderclap", "thunder clap", "sonic burst"],
+    "render3d": { "projection": "ground", "elevationFt": 0.25 }
+  },
+  {
+    "id": "speak_with_animals",
+    "name": "Speak with Animals",
+    "label": "Speak with Animals (Druidic Nature Attunement)",
+    "level": 1,
+    "school": "divination",
+    "paradigm": "aura",
+    "shape": "aura",
+    "targetType": "self",
+    "rangeFt": 0,
+    "defaultSizeFt": 5,
+    "color": "#22c55e",
+    "webm": "/jb2a/Library/Generic/Nature/SwirlingLeavesComplete01_01_Regular_Green_400x400.webm",
+    "thumb": "/jb2a/Library/Generic/Nature/SwirlingLeavesComplete01_01_Regular_Green_400x400.webm",
+    "isPersistent": false,
+    "blendMode": "screen",
+    "soundKey": "nature_rustle",
+    "tags": ["speak with animals", "animal speech", "beast speech", "speak with beasts"],
+    "render3d": { "projection": "token_aura", "elevationFt": 0.2 }
+  },
+  {
+    "id": "jump",
+    "name": "Jump",
+    "label": "Jump (Wind-Lifted Leap Buff)",
+    "level": 1,
+    "school": "transmutation",
+    "paradigm": "aura",
+    "shape": "aura",
+    "targetType": "single",
+    "rangeFt": 5,
+    "defaultSizeFt": 5,
+    "color": "#e0f2fe",
+    "webm": "/jb2a/Library/Generic/Wind/WindLines01_01_Regular_White_500x500.webm",
+    "thumb": "/jb2a/Library/Generic/Wind/WindLines01_01_Regular_White_500x500.webm",
+    "loopWebm": "/jb2a/Community/JackKerouac/air_whisps_CIRCLE_01.webm",
+    "isPersistent": true,
+    "blendMode": "screen",
+    "soundKey": "wind_whoosh",
+    "tags": ["jump", "leap", "spring", "longstrider"],
+    "render3d": { "projection": "token_aura", "elevationFt": 0.2 }
+  },
+  {
+    "id": "water_breathing",
+    "name": "Water Breathing",
+    "label": "Water Breathing (Aquatic Bubble Aura)",
+    "level": 3,
+    "school": "transmutation",
+    "paradigm": "aura",
+    "shape": "aura",
+    "targetType": "single",
+    "rangeFt": 30,
+    "defaultSizeFt": 5,
+    "color": "#38bdf8",
+    "webm": "/jb2a/Library/Generic/Liquid/Bubble/BubbleLoop001_001_Blue_2x2_400x400.webm",
+    "thumb": "/jb2a/Library/Generic/Liquid/Bubble/BubbleLoop001_001_Blue_2x2_400x400.webm",
+    "loopWebm": "/jb2a/Library/Generic/Liquid/Bubble/BubbleLoop001_001_Blue_2x2_400x400.webm",
+    "isPersistent": true,
+    "blendMode": "screen",
+    "soundKey": "water_splash",
+    "tags": ["water breathing", "breathe underwater", "aquatic aura", "water walk"],
+    "render3d": { "projection": "token_aura", "elevationFt": 0.2 }
+  },
+  {
+    "id": "tidal_wave",
+    "name": "Tidal Wave",
+    "label": "Tidal Wave (30ft Crashing Surge)",
+    "level": 3,
+    "school": "conjuration",
+    "paradigm": "cone",
+    "shape": "cone",
+    "targetType": "aoe",
+    "rangeFt": 120,
+    "defaultSizeFt": 30,
+    "color": "#0284c7",
+    "webm": "/jb2a/Library/Generic/Liquid/WaterSplashConeLoop_01_01_Regular_Blue_600x600.webm",
+    "thumb": "/jb2a/Library/Generic/Liquid/WaterSplashConeLoop_01_01_Regular_Blue_600x600.webm",
+    "burstWebm": "/jb2a/Library/Generic/Impact/ImpactWater02_01_Regular_Blue_600x600.webm",
+    "isPersistent": false,
+    "blendMode": "screen",
+    "soundKey": "water_splash",
+    "tags": ["tidal wave", "crashing wave", "water wave", "tsunami"],
+    "render3d": { "projection": "ground", "elevationFt": 0.3 }
+  },
+  {
+    "id": "control_water",
+    "name": "Control Water",
+    "label": "Control Water (Surging Tide & Whirlpool)",
+    "level": 4,
+    "school": "transmutation",
+    "paradigm": "point",
+    "shape": "circle",
+    "targetType": "aoe",
+    "rangeFt": 300,
+    "defaultSizeFt": 30,
+    "color": "#0ea5e9",
+    "webm": "/jb2a/Library/Generic/Liquid/WaterSplashLoop_01_01_Regular_Blue_600x600.webm",
+    "thumb": "/jb2a/Library/Generic/Liquid/WaterSplashLoop_01_01_Regular_Blue_600x600.webm",
+    "loopWebm": "/jb2a/Library/Generic/Liquid/WaterSplashLoop_01_01_Regular_Blue_600x600.webm",
+    "isPersistent": true,
+    "blendMode": "screen",
+    "soundKey": "water_splash",
+    "tags": ["control water", "whirlpool", "part water", "flood", "watery sphere", "wall of water"],
+    "render3d": { "projection": "ground", "elevationFt": 0.25 }
+  },
+  {
+    "id": "fire_shield",
+    "name": "Fire Shield",
+    "label": "Fire Shield (Warm / Chill Flame Barrier)",
+    "level": 4,
+    "school": "evocation",
+    "paradigm": "aura",
+    "shape": "aura",
+    "targetType": "self",
+    "rangeFt": 0,
+    "defaultSizeFt": 5,
+    "color": "#f97316",
+    "webm": "/jb2a/Community/JAA/fireShield.webm",
+    "thumb": "/jb2a/Community/JAA/fireShield.webm",
+    "loopWebm": "/jb2a/Community/BossLoot/FlameShield_1_ORANGE_LOOP_1200x1200.webm",
+    "isPersistent": true,
+    "blendMode": "screen",
+    "soundKey": "wall_of_fire",
+    "tags": ["fire shield", "warm shield", "chill shield", "flame shield"],
+    "render3d": { "projection": "token_aura", "elevationFt": 0.2 }
+  },
+  {
+    "id": "guardian_of_nature",
+    "name": "Guardian of Nature",
+    "label": "Guardian of Nature (Primal Beast / Great Tree Aura)",
+    "level": 4,
+    "school": "transmutation",
+    "paradigm": "aura",
+    "shape": "aura",
+    "targetType": "self",
+    "rangeFt": 0,
+    "defaultSizeFt": 10,
+    "color": "#16a34a",
+    "webm": "/jb2a/Library/Generic/Template/Circle/Aura/AuraThemedOrbitLoopNature01_01_Regular_Green_700x700.webm",
+    "thumb": "/jb2a/Library/Generic/Template/Circle/Aura/AuraThemedOrbitLoopNature01_01_Regular_Green_700x700.webm",
+    "loopWebm": "/jb2a/Library/Generic/Template/Circle/Aura/AuraThemedOrbitLoopNature01_01_Regular_Green_700x700.webm",
+    "isPersistent": true,
+    "blendMode": "screen",
+    "soundKey": "druid_bloom",
+    "tags": ["guardian of nature", "primal beast", "great tree", "nature guardian"],
+    "render3d": { "projection": "token_aura", "elevationFt": 0.2 }
+  },
+  {
+    "id": "conjure_minor_elementals",
+    "name": "Conjure Minor Elementals",
+    "label": "Conjure Minor Elementals (15ft Elemental Emanation)",
+    "level": 4,
+    "school": "conjuration",
+    "paradigm": "aura",
+    "shape": "aura",
+    "targetType": "self",
+    "rangeFt": 0,
+    "defaultSizeFt": 15,
+    "color": "#38bdf8",
+    "webm": "/jb2a/Library/Generic/Template/Circle/Aura/AuraThemedOrbitLoopCold01_01_Regular_Blue_700x700.webm",
+    "thumb": "/jb2a/Library/Generic/Template/Circle/Aura/AuraThemedOrbitLoopCold01_01_Regular_Blue_700x700.webm",
+    "loopWebm": "/jb2a/Library/Generic/Template/Circle/Aura/AuraThemedOrbitLoopCold01_01_Regular_Blue_700x700.webm",
+    "isPersistent": true,
+    "blendMode": "screen",
+    "soundKey": "arcane_cast",
+    "tags": ["conjure minor elementals", "minor elementals", "elemental emanation", "conjure elemental"],
+    "render3d": { "projection": "token_aura", "elevationFt": 0.25 }
   }
 ];
 
@@ -3890,7 +4098,17 @@ export const findJb2aAsset = (idOrName: string): Jb2aAssetDefinition | undefined
   if (n.includes('haste')) return byId('haste');
   if (n.includes('absorb elements')) return byId('absorb_elements');
   if (n.includes('mage armor') || n.includes('blade ward')) return byId('mage_armor');
-  if (n.includes('heat metal') || n.includes('fire shield')) return byId('heat_metal');
+  if (n.includes('fire shield')) return byId('fire_shield');
+  if (n.includes('heat metal')) return byId('heat_metal');
+  if (n.includes('shape water')) return byId('shape_water');
+  if (n.includes('speak with animals')) return byId('speak_with_animals');
+  if (n === 'jump' || n.includes('jump spell')) return byId('jump');
+  if (n.includes('water breathing') || n.includes('water walk')) return byId('water_breathing');
+  if (n.includes('tidal wave')) return byId('tidal_wave');
+  if (n.includes('control water') || n.includes('watery sphere') || n.includes('wall of water')) return byId('control_water');
+  if (n.includes('guardian of nature')) return byId('guardian_of_nature');
+  if (n.includes('conjure minor elementals') || n.includes('conjure elemental')) return byId('conjure_minor_elementals');
+  if (n.includes('thunderclap')) return byId('thunderclap');
   if (n.includes('booming blade') || n.includes('thunderous smite') || n.includes('thunder gauntlets')) return byId('booming_blade');
   if (n.includes('branding smite') || n.includes('wrathful smite') || n.includes('holy weapon') || n.includes('searing smite')) return byId('smite_elemental');
   if (n.includes('restoration') || n.includes('revivify') || n.includes('healing spirit') || n.includes('lay on hands') || n.includes('second wind')) return byId('restoration');
@@ -3995,7 +4213,7 @@ export const findJb2aAsset = (idOrName: string): Jb2aAssetDefinition | undefined
   if (n.includes('shadow step') || n.includes('pass without trace')) return byId('shadow_step');
   if (n.includes('thunder step')) return byId('thunder_step');
   if (n.includes('vortex warp')) return byId('vortex_warp');
-  if (n.includes('thunderwave') || n.includes('thunderclap') || n.includes('booming blade')) return byId('thunderwave');
+  if (n.includes('thunderwave') || n.includes('booming blade')) return byId('thunderwave');
   if (n.includes('lightning bolt')) return byId('lightning_bolt');
   if (n.includes('call lightning')) return byId('call_lightning');
   if (n.includes('chain lightning')) return byId('chain_lightning');
@@ -4025,7 +4243,7 @@ export const findJb2aAsset = (idOrName: string): Jb2aAssetDefinition | undefined
   if (n.includes('mage hand') || n.includes('arcane hand')) return byId('mage_hand');
   if (n.includes('wall of force') || n.includes('forcecage')) return byId('wall_of_force');
   if (n.includes('dancing lights') || n.includes('prestidigitation') || n.includes('minor illusion')) return byId('dancing_lights');
-  if (n.includes('wall of fire') || n.includes('fire shield')) return byId('wall_of_fire');
+  if (n.includes('wall of fire')) return byId('wall_of_fire');
   if (n.includes('whirlwind')) return byId('whirlwind');
   if (n.includes('divine smite') || (n.includes('smite') && !n.includes('smith'))) return byId('divine_smite');
   if (n.includes('sneak attack')) return byId('sneak_attack');
