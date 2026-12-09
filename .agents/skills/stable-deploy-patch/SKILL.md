@@ -1,11 +1,11 @@
 ---
 name: stable-deploy-patch
-description: Automates the MistWalker v3.1 test-lab deployment workflow. Verifies compilation (npm run build), pushes to origin/v3.1, triggers the Render test-lab deploy, and verifies live health. Never deploys to Railway (production) unless the user explicitly says so.
+description: Automates the MistWalker v3.1 Railway deployment workflow. Verifies compilation (npm run build), pushes to origin/v3.1 and origin/railway-prod, triggers the Railway deployment, and verifies live health on https://mistwalker-production.up.railway.app.
 ---
 
-# MistWalker Test Lab Deploy Skill (v3.1)
+# MistWalker Railway Deploy Skill (v3.1)
 
-Use after completing any change on `v3.1`. Render (`https://mistwalker.onrender.com/`) is the **test lab**. Railway is **production** and is OFF-LIMITS unless the user explicitly orders a production release.
+Use after completing any change on `v3.1`. **Railway (`https://mistwalker-production.up.railway.app`)** is the primary deployment target for every update. Do not deploy to Render unless explicitly requested.
 
 ## Pre-checks
 1. `git branch --show-current` must be `v3.1`.
@@ -20,21 +20,17 @@ cmd.exe /c "npm run build"
 > [!IMPORTANT]
 > On any failure, halt. Do not push broken code.
 
-### 2. Push
+### 2. Push `v3.1` and `railway-prod`
 ```sh
 git push origin v3.1
+git push origin v3.1:railway-prod
 ```
 
-### 3. Deploy to Render test lab (`srv-db93bu3bc2fs73cn795g`)
+### 3. Deploy to Railway
+Use `railway redeploy` against the pushed commit SHA (never `railway up`, which fails with `413 Payload Too Large` due to local `uploads/`):
 ```sh
-node scripts/deploy.js --prod
+cmd.exe /c "railway redeploy -p ba24215a-6151-425d-8149-876ad1313446 -e a7456b95-0d09-44ed-a154-a16cd1092b04 -s e22a736a-af84-4813-869c-74f19c8fe0aa --commit <SHA> -y"
 ```
 
 ### 4. Health check
-```sh
-curl -I https://mistwalker.onrender.com/
-```
-Expect HTTP 200.
-
-> [!CAUTION]
-> Do NOT push `railway-prod` or run any Railway deploy from this skill.
+Confirm `https://mistwalker-production.up.railway.app/` returns HTTP 200 and serves the updated bundle.
