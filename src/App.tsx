@@ -53,6 +53,7 @@ import { LeftSidebar } from './components/LeftSidebar';
 import { AnimatedMapOverlay, AnimatedFeaturesKonvaImage } from './components/AnimatedMapOverlay';
 import { WebGLMapShaderKonvaImage } from './components/WebGLMapShaderKonvaImage';
 import { MapShaderStudioPanel } from './components/MapShaderStudioPanel';
+import { OsmortonDmTutorialModal } from './components/OsmortonDmTutorialModal';
 import { getMapShaderPreset, isCoastalKeepSceneTitle, type MapShaderPreset } from './data/mapShaderPresets';
 import { DiceTableOverlay } from './components/DiceTableOverlay';
 import { DdbDiceRollEvent } from './types/dice';
@@ -1464,6 +1465,28 @@ export default function App() {
   }, []);
   const [showCombatTracker, setShowCombatTracker] = useState<boolean>(false);
   const [showCriticalHitsModal, setShowCriticalHitsModal] = useState<boolean>(false);
+
+  // DM-Only Interactive Tutorial for Aboard the Osmorton (auto-opens once on first load, reopenable anytime)
+  const isOsmortonActive = Boolean(
+    activeSceneInfo?.campaignId === 'aboard-the-osmorton' ||
+    /osmorton/i.test(activeSceneInfo?.sceneTitle || '') ||
+    /osmorton/i.test(activeSceneInfo?.campaignTitle || '') ||
+    /osmorton/i.test(activeSceneInfo?.mapUrl || '') ||
+    /osmorton/i.test(imageFile || '')
+  );
+  const [showOsmortonDmTutorial, setShowOsmortonDmTutorial] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (!isOsmortonActive) return;
+    try {
+      const seen = localStorage.getItem('mistwalker_osmorton_dm_tutorial_seen_v1');
+      if (seen !== '1') {
+        setShowOsmortonDmTutorial(true);
+      }
+    } catch {
+      setShowOsmortonDmTutorial(true);
+    }
+  }, [isOsmortonActive]);
   const [autoApplyMonsterDamage, setAutoApplyMonsterDamage] = useState<boolean>(() => {
     try {
       const saved = localStorage.getItem('mistwalker_auto_apply_monster_damage');
@@ -12097,7 +12120,32 @@ export default function App() {
                     <Sparkles className="w-3.5 h-3.5 text-sky-300" />
                     <span>{activeMapShaderPreset ? 'Studio' : 'Animate Map'}</span>
                   </button>
+                  {isOsmortonActive && (
+                    <button
+                      type="button"
+                      onClick={() => setShowOsmortonDmTutorial(true)}
+                      title="Open Trevor's DM-Only Tutorial & Run Guide for Aboard the Osmorton"
+                      className="px-3 py-1.5 rounded-full text-[11px] font-mono font-semibold backdrop-blur-md border transition-all flex items-center gap-1.5 shadow-lg bg-amber-950/85 border-amber-400/60 text-amber-200 hover:bg-amber-900/90 hover:border-amber-300"
+                    >
+                      <BookOpen className="w-3.5 h-3.5 text-amber-300" />
+                      <span>DM Guide</span>
+                    </button>
+                  )}
                 </div>
+
+                <OsmortonDmTutorialModal
+                  isOpen={showOsmortonDmTutorial}
+                  activeSceneTitle={activeSceneInfo?.sceneTitle}
+                  onOpenShaderStudio={() => setShowMapShaderStudio(true)}
+                  onClose={(dontShowAgain) => {
+                    setShowOsmortonDmTutorial(false);
+                    if (dontShowAgain) {
+                      try {
+                        localStorage.setItem('mistwalker_osmorton_dm_tutorial_seen_v1', '1');
+                      } catch {}
+                    }
+                  }}
+                />
 
                 <MapShaderStudioPanel
                   isOpen={showMapShaderStudio}
