@@ -109,7 +109,7 @@ import {
   VisionSource,
   VisibilityPolygon
 } from '../lib/visionEngine';
-import { subscribeToActiveSession, subscribeToCharacters, patchForgeBeyondCharacter } from '../lib/firebase';
+import { ensureAuth, subscribeToActiveSession, subscribeToCharacters, patchForgeBeyondCharacter } from '../lib/firebase';
 import {
   VttEffectInstance,
   Jb2aAssetDefinition,
@@ -2087,32 +2087,49 @@ export default function PlayerView() {
 
   // Compendium Characters synced from DM + live Firestore ForgeBeyond sheets
   const [compendiumCharacters, setCompendiumCharacters] = useState<Character[]>(DEFAULT_CHARACTERS);
+  const forgeBeyondCharactersRef = useRef<Character[]>([]);
+
+  const mergeForgeBeyondIntoList = useCallback((base: Character[], fbList: Character[]): Character[] => {
+    if (!fbList || fbList.length === 0) return base;
+    const next = [...base];
+    for (const fc of fbList) {
+      const idx = next.findIndex(
+        c =>
+          c.id === fc.id ||
+          (c.name && fc.name && c.name.toLowerCase() === fc.name.toLowerCase()) ||
+          ((fc as any).forgeBeyondId && (c as any).forgeBeyondId === (fc as any).forgeBeyondId)
+      );
+      if (idx >= 0) {
+        next[idx] = fc;
+      } else {
+        next.unshift(fc);
+      }
+    }
+    return next;
+  }, []);
 
   // Real-time Firestore mirror for ForgeBeyond character sheets (e.g. Rum's fb_rum-coastal-crusher)
   useEffect(() => {
-    const unsub = subscribeToCharacters((remoteChars) => {
-      const fbChars = (remoteChars || []).filter(c => (c as any).isForgeBeyondSynced);
-      if (fbChars.length === 0) return;
-      setCompendiumCharacters(prev => {
-        const next = [...prev];
-        for (const fc of fbChars) {
-          const idx = next.findIndex(
-            c =>
-              c.id === fc.id ||
-              (c.name && fc.name && c.name.toLowerCase() === fc.name.toLowerCase()) ||
-              ((fc as any).forgeBeyondId && (c as any).forgeBeyondId === (fc as any).forgeBeyondId)
-          );
-          if (idx >= 0) {
-            next[idx] = fc;
-          } else {
-            next.unshift(fc);
-          }
-        }
-        return next;
+    let active = true;
+    let unsub: (() => void) | null = null;
+
+    ensureAuth()
+      .catch(() => {})
+      .finally(() => {
+        if (!active) return;
+        unsub = subscribeToCharacters((remoteChars) => {
+          const fbChars = (remoteChars || []).filter(c => (c as any).isForgeBeyondSynced);
+          if (fbChars.length === 0) return;
+          forgeBeyondCharactersRef.current = fbChars;
+          setCompendiumCharacters(prev => mergeForgeBeyondIntoList(prev, fbChars));
+        });
       });
-    });
-    return () => unsub();
-  }, []);
+
+    return () => {
+      active = false;
+      if (unsub) unsub();
+    };
+  }, [mergeForgeBeyondIntoList]);
 
   // Pre-warm top JB2A spell animations into browser CacheStorage for instant zero-latency playback
   useEffect(() => {
@@ -3066,7 +3083,7 @@ export default function PlayerView() {
       }
 
       if (state.characters && Array.isArray(state.characters)) {
-        setCompendiumCharacters(state.characters);
+        setCompendiumCharacters(mergeForgeBeyondIntoList(state.characters, forgeBeyondCharactersRef.current));
       }
 
       if (state.tokens && Array.isArray(state.tokens)) {
@@ -5292,7 +5309,7 @@ export default function PlayerView() {
     }
 
     if (selected.characters && selected.characters.length > 0) {
-      setCompendiumCharacters(selected.characters);
+      setCompendiumCharacters(mergeForgeBeyondIntoList(selected.characters, forgeBeyondCharactersRef.current));
     }
 
     setShowCampaignSelectModal(false);
