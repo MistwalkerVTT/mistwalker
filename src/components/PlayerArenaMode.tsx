@@ -424,9 +424,10 @@ function buildArenaCombatantHudData(
     if ((!liveDdbHud || liveDdbHud.attacks.length === 0) && Array.isArray(char.actions) && char.actions.length > 0) {
       char.actions.forEach((act, idx) => {
         if (attacks.some((a) => a.name.toLowerCase() === act.name.toLowerCase())) return;
-        const dmgParts = (act.damage || '').split(' ');
-        const formula = dmgParts[0] || '1d8 + 4';
-        const dmgType = (dmgParts.slice(1).join(' ') || 'slashing').toLowerCase();
+        const rawDmg = (act.damage || '').trim();
+        const dmgMatch = rawDmg.match(/^([0-9]+d[0-9]+(?:\s*[+-]\s*\d+)?|\d+)\s*([a-zA-Z]+)?/i);
+        const formula = dmgMatch?.[1]?.replace(/\s+/g, '') || rawDmg.split(' ')[0] || '1d8+4';
+        const dmgType = (dmgMatch?.[2] || 'slashing').toLowerCase();
         const isRanged =
           act.type?.toLowerCase().includes('ranged') ||
           act.name.toLowerCase().includes('bow') ||
@@ -447,7 +448,7 @@ function buildArenaCombatantHudData(
           hitBonus: act.hitBonus || '+7',
           damageFormula: formula,
           damageType: dmgType,
-          notes: act.notes,
+          notes: [act.notes, rawDmg.includes('(') ? rawDmg.slice(rawDmg.indexOf('(')) : ''].filter(Boolean).join(' • ') || undefined,
           description: act.description || `Attack with ${act.name}.`,
           rangeFt: isRanged ? 80 : 5,
           jb2aAssetId:
@@ -470,9 +471,23 @@ function buildArenaCombatantHudData(
       char.bonusActions.forEach((ba, idx) => {
         if (bonusActions.some((b) => b.name.toLowerCase() === ba.name.toLowerCase())) return;
         const lower = ba.name.toLowerCase();
+        const desc = ba.description || '';
         const isHeal = lower.includes('wind') || lower.includes('heal') || lower.includes('lay on hands');
         const isTeleport = lower.includes('jaunt') || lower.includes('step');
-        const matchedBaAsset = findJb2aAsset(ba.name);
+        const saveMatch = desc.match(/DC\s*(\d+)\s*(STR|DEX|CON|INT|WIS|CHA)\s*save/i);
+        const dmgMatch = desc.match(/(\d+d\d+(?:\s*[+-]\s*\d+)?)\s*(acid|bludgeoning|cold|fire|force|lightning|necrotic|piercing|poison|psychic|radiant|slashing|thunder)/i);
+        const rangeMatch = desc.match(/(\d+)[\s-]*(?:ft\.?|foot)/i);
+        const parsedSaveDc = saveMatch ? parseInt(saveMatch[1], 10) : undefined;
+        const parsedSaveAbil = saveMatch ? (saveMatch[2].toUpperCase() as any) : undefined;
+        const parsedFormula = dmgMatch ? dmgMatch[1].replace(/\s+/g, '') : undefined;
+        const parsedDmgType = dmgMatch ? dmgMatch[2].toLowerCase() : undefined;
+        const parsedRangeFt = rangeMatch ? parseInt(rangeMatch[1], 10) : undefined;
+        const matchedBaAsset =
+          findJb2aAsset(ba.name) ||
+          (lower.includes('wrath of the sea') || lower.includes('ocean spray')
+            ? findJb2aAsset('tidal_wave') || findJb2aAsset('shape_water')
+            : undefined);
+        const hasOffensiveEffect = Boolean(parsedSaveAbil || parsedFormula);
         bonusActions.push({
           id: `arena-char-ba-${idx}`,
           name: ba.name,
@@ -481,18 +496,22 @@ function buildArenaCombatantHudData(
           subCategory: 'class',
           sourceLabel: ba.source || 'Class Feature',
           castingTime: '1 Bonus Action',
-          isSelfAction: !isTeleport && !lower.includes('smite') && !lower.includes('curse'),
+          isSelfAction: !isTeleport && !hasOffensiveEffect && !lower.includes('smite') && !lower.includes('curse'),
           isHeal,
-          damageFormula: lower.includes('second wind')
-            ? `1d10 + ${totalLevel}`
-            : lower.includes('lay on hands')
-            ? '25'
-            : lower.includes('smite')
-            ? '2d8'
-            : undefined,
-          damageType: isHeal ? 'healing' : lower.includes('smite') ? 'radiant' : undefined,
-          rangeFt: isTeleport ? 30 : lower.includes('smite') || lower.includes('lay on hands') ? 5 : 0,
-          description: ba.description,
+          saveDc: parsedSaveDc,
+          saveAbility: parsedSaveAbil,
+          damageFormula:
+            parsedFormula ||
+            (lower.includes('second wind')
+              ? `1d10 + ${totalLevel}`
+              : lower.includes('lay on hands')
+              ? '25'
+              : lower.includes('smite')
+              ? '2d8'
+              : undefined),
+          damageType: parsedDmgType || (isHeal ? 'healing' : lower.includes('smite') ? 'radiant' : undefined),
+          rangeFt: parsedRangeFt ?? (isTeleport ? 30 : lower.includes('smite') || lower.includes('lay on hands') ? 5 : 0),
+          description: desc,
           jb2aAssetId: matchedBaAsset?.id || (isTeleport ? 'misty_step' : isHeal ? 'cure_wounds' : undefined)
         });
       });
@@ -519,10 +538,18 @@ function buildArenaCombatantHudData(
       });
     }
 
-    // 5. Ensure local compendium spells are present ONLY if live DDB did not supply spells
+    // 5. Ensure local compendium / ForgeBeyond spells are present ONLY if live DDB did not supply spells
     if ((!liveDdbHud || liveDdbHud.spells.length === 0) && Array.isArray(char.spells) && char.spells.length > 0) {
+      const sheetSpellMap = new Map<string, any>();
+      if (Array.isArray(char.spellList)) {
+        for (const sItem of char.spellList) {
+          if (sItem?.name) sheetSpellMap.set(sItem.name.toLowerCase().trim(), sItem);
+        }
+      }
       char.spells.forEach((spName, idx) => {
-        const lower = spName.toLowerCase();
+        const lower = spName.toLowerCase().trim();
+        const sheetSpell = sheetSpellMap.get(lower);
+        if (sheetSpell && sheetSpell.level > 0 && sheetSpell.prepared === false) return;
         const rule = lookupDndRuleDetails(spName, 'spell');
         const canonicalName = (rule?.name || spName).toLowerCase();
         if (spells.some((s) => s.name.toLowerCase() === canonicalName || s.name.toLowerCase() === lower)) {
@@ -530,8 +557,12 @@ function buildArenaCombatantHudData(
         }
         const matchedAsset = findJb2aAsset(spName);
         const baseLvl =
-          rule?.level !== undefined
+          typeof sheetSpell?.level === 'number'
+            ? sheetSpell.level
+            : rule?.level !== undefined
             ? rule.level
+            : matchedAsset?.level !== undefined
+            ? matchedAsset.level
             : lower.includes('blast') ||
               lower.includes('bolt') ||
               lower.includes('mockery') ||
@@ -550,7 +581,9 @@ function buildArenaCombatantHudData(
               lower.includes('spare the dying') ||
               lower.includes('blade ward') ||
               lower.includes('booming blade') ||
-              lower.includes('toll the dead')
+              lower.includes('toll the dead') ||
+              lower.includes('thunderclap') ||
+              lower.includes('shape water')
             ? 0
             : 1;
         const isHeal = Boolean(
@@ -561,10 +594,16 @@ function buildArenaCombatantHudData(
             lower.includes('restoration') ||
             lower.includes('aid') ||
             lower.includes('goodberry') ||
-            lower.includes("heroes' feast")
+            lower.includes("heroes' feast") ||
+            lower.includes('aura of vitality')
         );
 
-        let baseFormula = rule?.damageFormula;
+        const sheetNotes = String(sheetSpell?.notes || '');
+        const sheetDmgStr = String(sheetSpell?.damage || '');
+        const parsedSheetDmg = (sheetDmgStr || sheetNotes).match(/(\d+d\d+(?:\s*[+-]\s*\d+)?)\s*(acid|bludgeoning|cold|fire|force|lightning|necrotic|piercing|poison|psychic|radiant|slashing|thunder)/i);
+        const parsedSheetSave = sheetNotes.match(/\b(Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma|STR|DEX|CON|INT|WIS|CHA)\s+saving\s+throw/i);
+
+        let baseFormula = rule?.damageFormula || (parsedSheetDmg ? parsedSheetDmg[1].replace(/\s+/g, '') : undefined);
         if (baseFormula && baseLvl === 0) {
           const cantripMult = totalLevel >= 17 ? 4 : totalLevel >= 11 ? 3 : totalLevel >= 5 ? 2 : 1;
           baseFormula = baseFormula.replace(/^1(d\d+)/i, `${cantripMult}$1`);
@@ -579,6 +618,7 @@ function buildArenaCombatantHudData(
         }
 
         const castingTime =
+          sheetSpell?.castingTime ||
           rule?.castingTime ||
           (lower.includes('healing word') ||
           lower.includes('mark') ||
@@ -589,7 +629,9 @@ function buildArenaCombatantHudData(
           lower.includes('spiritual weapon') ||
           lower.includes('holy weapon') ||
           lower.includes('divine word') ||
-          lower.includes('smite')
+          lower.includes('smite') ||
+          lower === 'jump' ||
+          lower.includes('guardian of nature')
             ? '1 Bonus Action'
             : lower.includes('counterspell') ||
               lower === 'shield' ||
@@ -611,7 +653,9 @@ function buildArenaCombatantHudData(
             lower.includes('crown of stars') ||
             lower.includes('booming blade')
         );
-        const saveAbil = rule?.saveAbility;
+        const saveAbil =
+          rule?.saveAbility ||
+          (parsedSheetSave ? (parsedSheetSave[1].slice(0, 3).toUpperCase() as any) : undefined);
         const canUpcast = baseLvl >= 1 && baseLvl <= 8 && Boolean(rule?.higherLevels || baseFormula);
         const upcastOptions = canUpcast
           ? Array.from({ length: 9 - baseLvl + 1 }, (_, i) => {
@@ -622,12 +666,13 @@ function buildArenaCombatantHudData(
               };
             })
           : undefined;
-        const rangeNum = rule?.range
-          ? rule.range.toLowerCase().includes('self')
-            ? rule.radiusFeet || 0
-            : rule.range.toLowerCase().includes('touch')
+        const effectiveRangeStr = sheetSpell?.range || rule?.range || '';
+        const rangeNum = effectiveRangeStr
+          ? effectiveRangeStr.toLowerCase().includes('self')
+            ? rule?.radiusFeet || matchedAsset?.defaultSizeFt || 0
+            : effectiveRangeStr.toLowerCase().includes('touch')
             ? 5
-            : parseInt(rule.range.match(/\d+/)?.[0] || '60', 10) || 60
+            : parseInt(effectiveRangeStr.match(/\d+/)?.[0] || '60', 10) || 60
           : matchedAsset?.defaultSizeFt || (isHeal ? 30 : 60);
 
         const isTeleportSpell =
@@ -644,31 +689,32 @@ function buildArenaCombatantHudData(
             : 30
           : rangeNum;
 
+        const resolvedSchool = sheetSpell?.school || rule?.school || matchedAsset?.school || 'Evocation';
         const hudSpell: HudActionItem = {
           id: `arena-char-spell-${idx}`,
-          name: rule?.name || spName,
+          name: sheetSpell?.name || rule?.name || spName,
           category: 'spells',
           type: isBonus ? 'bonus_action' : isRx ? 'reaction' : 'action',
           subCategory: 'spell',
-          sourceLabel: baseLvl === 0 ? 'Cantrip' : `Level ${baseLvl} ${rule?.school || 'Evocation'}`,
+          sourceLabel: baseLvl === 0 ? 'Cantrip' : `Level ${baseLvl} ${resolvedSchool}`,
           level: baseLvl,
           canUpcast,
           upcastOptions,
-          school: ((rule?.school || matchedAsset?.school || 'evocation').toLowerCase()) as any,
+          school: (String(resolvedSchool).toLowerCase()) as any,
           castingTime,
-          duration: rule?.duration,
-          components: rule?.components,
+          duration: sheetSpell?.duration || rule?.duration,
+          components: sheetSpell?.components || rule?.components,
           atHigherLevels: rule?.higherLevels,
           hitBonus: isAtk ? `+${spellAttackBonus}` : undefined,
           saveDc: saveAbil ? spellSaveDc : undefined,
           saveAbility: saveAbil,
           damageFormula: baseFormula,
-          damageType: rule?.damageType || (isHeal ? 'healing' : undefined),
+          damageType: rule?.damageType || (parsedSheetDmg ? parsedSheetDmg[2].toLowerCase() : undefined) || (isHeal ? 'healing' : undefined),
           isHeal,
           isAttack: isAtk,
-          isSelfAction: isTeleportSpell ? false : Boolean(rule?.isSelfAction || (rangeNum === 0 && !isAtk && !saveAbil)),
+          isSelfAction: isTeleportSpell ? false : Boolean(rule?.isSelfAction || (effectiveRangeStr.toLowerCase().includes('self') && !isAtk && !saveAbil)),
           spellSlotRequired: baseLvl > 0 ? baseLvl : undefined,
-          description: rule?.description || `Cast ${spName}.`,
+          description: sheetNotes || rule?.description || `Cast ${spName}.`,
           rangeFt: effectiveRangeFt,
           jb2aAssetId:
             matchedAsset?.id ||
@@ -1644,6 +1690,38 @@ export const PlayerArenaMode: React.FC<PlayerArenaModeProps> = ({
   const [turnIndex, setTurnIndex] = useState<number>(0);
   const [round, setRound] = useState<number>(1);
   const [combatLogs, setCombatLogs] = useState<ArenaLogEntry[]>([]);
+
+  // Live ForgeBeyond sync: keep active Arena combatants' spells, actions, AC, and speed mirrored when Firestore updates
+  useEffect(() => {
+    if (!heroPool || heroPool.length === 0) return;
+    setCombatants((prev) => {
+      if (prev.length === 0) return prev;
+      let changed = false;
+      const next = prev.map((c) => {
+        if (!c.sourceCharacter) return c;
+        const fresh = heroPool.find(
+          (h) =>
+            ((h as any).isForgeBeyondSynced &&
+              ((c.sourceCharacter as any)?.forgeBeyondId && (h as any).forgeBeyondId === (c.sourceCharacter as any).forgeBeyondId)) ||
+            h.id === c.sourceCharacter!.id ||
+            (h.name && c.sourceCharacter!.name && h.name.toLowerCase() === c.sourceCharacter!.name.toLowerCase())
+        );
+        if (!fresh || fresh === c.sourceCharacter) return c;
+        const freshSpeed = parseInt(String(fresh.speed || c.speedFt || '30').match(/\d+/)?.[0] || String(c.speedFt || 30), 10) || c.speedFt;
+        const freshSize = Math.max(1, fresh.tokenSize || c.size || 1);
+        changed = true;
+        return {
+          ...c,
+          ac: fresh.ac || c.ac,
+          maxHp: fresh.maxHp || fresh.hp || c.maxHp,
+          speedFt: freshSpeed,
+          size: freshSize,
+          sourceCharacter: fresh
+        };
+      });
+      return changed ? next : prev;
+    });
+  }, [heroPool]);
   const [winnerTeam, setWinnerTeam] = useState<'gold' | 'crimson' | null>(null);
   const [activeTargetingAction, setActiveTargetingAction] = useState<HudActionItem | null>(null);
   const [arenaEffects, setArenaEffects] = useState<VttEffectInstance[]>([]);
@@ -2900,8 +2978,8 @@ export const PlayerArenaMode: React.FC<PlayerArenaModeProps> = ({
         currentHp: hero.maxHp || hero.hp || 45,
         maxHp: hero.maxHp || hero.hp || 45,
         tempHp: 0,
-        speedFt: 30,
-        remainingMoveFt: 30,
+        speedFt: parseInt(String(hero.speed || '30').match(/\d+/)?.[0] || '30', 10) || 30,
+        remainingMoveFt: parseInt(String(hero.speed || '30').match(/\d+/)?.[0] || '30', 10) || 30,
         initiativeBonus: initBonus,
         initiativeRoll: d20 + initBonus,
         x: slot.col * arenaGridSize,

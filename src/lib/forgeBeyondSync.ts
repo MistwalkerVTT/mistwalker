@@ -472,17 +472,25 @@ export function parseForgeBeyondDocToCharacter(rawDoc: any, firestoreDocId?: str
     });
   }
 
-  // 9. Spells
+  // 9. Spells (only include cantrips, always-prepared, or prepared spells in active `spells[]`)
   const rawSpells: any[] = Array.isArray(payload.spells) ? payload.spells : [];
   const spells: string[] = [];
   const spellList: CharacterSpellItem[] = [];
   for (const sp of rawSpells) {
     const spName = typeof sp === 'string' ? sp : sp?.name;
     if (!spName) continue;
-    if (!spells.includes(spName)) spells.push(spName);
+    const spLevel = typeof sp === 'object' ? Number(sp.level ?? 0) : 0;
+    const isPrepared =
+      typeof sp === 'string'
+        ? true
+        : spLevel === 0 || sp.alwaysPrepared === true || sp.prepared !== false;
+
+    if (isPrepared && !spells.includes(spName)) {
+      spells.push(spName);
+    }
     if (typeof sp === 'object') {
       spellList.push({
-        level: Number(sp.level ?? 0),
+        level: spLevel,
         name: spName,
         school: sp.school,
         castingTime: sp.castingTime,
@@ -491,7 +499,7 @@ export function parseForgeBeyondDocToCharacter(rawDoc: any, firestoreDocId?: str
         duration: sp.duration,
         damage: sp.damage,
         notes: sp.notes || sp.description,
-        prepared: sp.prepared !== false
+        prepared: isPrepared
       });
     }
   }
