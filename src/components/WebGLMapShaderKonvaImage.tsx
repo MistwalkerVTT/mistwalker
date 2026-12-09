@@ -43,7 +43,13 @@ const FS_SOURCE = `#version 300 es
   uniform float u_time;
   uniform int u_spores;
   uniform int u_globalWater;
+  uniform vec2 u_waterParams;     // x: speed multiplier, y: intensity multiplier
+  uniform int u_excludeRotunda;
   uniform int u_globalAstral;
+  uniform float u_stormLightning; // 0 = off, 0.25..1.0 = distant flash to full tempest
+  uniform float u_rainIntensity;  // 0 = off, 0.2..1.0 = drizzle to driving gale
+  uniform vec3 u_ambientTint;     // mood tint rgb
+  uniform float u_ambientTintAmt; // 0..0.5 blend strength
 
   uniform int u_featCount;
   uniform int u_featType[MAX_FEATS];
@@ -117,21 +123,33 @@ const FS_SOURCE = `#version 300 es
     vec3 accumMixCol = vec3(0.0);
     float accumMixAmt = 0.0;
 
-    // Global Chroma-Keyed Water Mask (cyan/turquoise/sky-blue water, excluding central rotunda)
+    // Global Chroma-Keyed Water Mask (cyan/turquoise/sky-blue water)
+    float wSpd = max(0.15, u_waterParams.x);
+    float wInt = max(0.15, u_waterParams.y);
     float globalWaterMask = 0.0;
     if (u_globalWater == 1) {
       float cyanScore = min(baseCol.b - baseCol.r, baseCol.g - baseCol.r * 0.72);
       globalWaterMask = smoothstep(0.055, 0.16, cyanScore);
-      vec2 rotD = (v_uv - vec2(0.523, 0.482)) * aspectScale;
-      float rotMask = smoothstep(0.145, 0.165, length(rotD));
-      globalWaterMask *= rotMask;
+      if (u_excludeRotunda == 1) {
+        vec2 rotD = (v_uv - vec2(0.523, 0.482)) * aspectScale;
+        float rotMask = smoothstep(0.145, 0.165, length(rotD));
+        globalWaterMask *= rotMask;
+      }
     }
 
     if (globalWaterMask > 0.01) {
       vec2 gwUv = v_uv * aspectScale * 38.0;
-      float r1 = sin(gwUv.x * 1.1 + fbm(gwUv * 0.6 + u_time * 0.35) * 4.5);
-      float r2 = cos(gwUv.y * 1.1 + fbm(gwUv * 0.6 - u_time * 0.30 + 2.4) * 4.5);
-      uvSample += vec2(r1, r2) * 0.0012 * globalWaterMask;
+      float r1 = sin(gwUv.x * 1.1 + fbm(gwUv * 0.6 + u_time * 0.35 * wSpd) * 4.5);
+      float r2 = cos(gwUv.y * 1.1 + fbm(gwUv * 0.6 - u_time * 0.30 * wSpd + 2.4) * 4.5);
+      vec2 waveDisp = vec2(r1, r2) * 0.0012 * wInt;
+      // Add rolling directional cross-swells when seas are choppy/stormy (wInt > 1.15)
+      if (wInt > 1.15) {
+        float swellBoost = clamp((wInt - 1.15) * 0.85, 0.0, 1.35);
+        float swell1 = sin(gwUv.x * 0.38 - gwUv.y * 0.28 + u_time * 1.05 * wSpd);
+        float swell2 = cos(gwUv.x * 0.24 + gwUv.y * 0.44 - u_time * 0.85 * wSpd);
+        waveDisp += vec2(swell1, swell2) * 0.0013 * swellBoost;
+      }
+      uvSample += waveDisp * globalWaterMask;
     }
 
     // Global Chroma-Keyed Astral Sea Nebula Mask (purple/magenta cosmic void, excluding neutral ship decks)
@@ -186,18 +204,28 @@ const FS_SOURCE = `#version 300 es
     }
 
     vec3 col = texture(u_mapTex, clamp(uvSample, 0.0, 1.0)).rgb;
+    float safeWaterGlobal = 0.0;
     // Re-check displaced pixel isn't dry stone so shorelines stay crisp
     if (u_globalWater == 1 && globalWaterMask > 0.01) {
       float dispCyan = min(col.b - col.r, col.g - col.r * 0.72);
       float safeWater = smoothstep(0.04, 0.14, dispCyan) * globalWaterMask;
+      safeWaterGlobal = safeWater;
       col = mix(baseCol, col, safeWater);
 
       // True Voronoi Ridge Caustics (bright along wave crests/ridges, never orbiting center dots)
       vec2 cUv = v_uv * aspectScale * 18.0;
-      float c1 = voronoi(cUv + vec2(u_time * 0.14, u_time * 0.08));
-      float c2 = voronoi(cUv * 1.22 - vec2(u_time * 0.11, -u_time * 0.12));
+      float c1 = voronoi(cUv + vec2(u_time * 0.14 * wSpd, u_time * 0.08 * wSpd));
+      float c2 = voronoi(cUv * 1.22 - vec2(u_time * 0.11 * wSpd, -u_time * 0.12 * wSpd));
       float caustic = pow(clamp(min(c1, c2), 0.0, 1.0), 2.8);
-      accumAdd += vec3(0.55, 0.88, 1.0) * caustic * 0.24 * safeWater;
+      float causticScale = 0.24 * mix(1.0, wInt, 0.65);
+      accumAdd += vec3(0.55, 0.88, 1.0) * caustic * causticScale * safeWater;
+
+      // Choppy/stormy whitecap foam crests along sharp wave ridges
+      if (wInt > 1.25) {
+        float foamAmt = clamp((wInt - 1.25) * 0.75, 0.0, 1.0);
+        float ridgeFoam = smoothstep(0.45, 0.88, caustic) * foamAmt;
+        accumAdd += vec3(0.78, 0.92, 1.0) * ridgeFoam * 0.26 * safeWater;
+      }
     }
     // Re-check displaced Astral Sea pixel isn't neutral ship hull/deck so ship edges stay razor-sharp
     if (u_globalAstral == 1 && globalAstralMask > 0.01) {
@@ -323,11 +351,73 @@ const FS_SOURCE = `#version 300 es
       }
     }
 
+    // Apply atmospheric mood tint BEFORE additive lantern glows so warm lights punch through storm/night
+    if (u_ambientTintAmt > 0.001) {
+      float tintA = clamp(u_ambientTintAmt, 0.0, 0.55);
+      vec3 tinted = mix(col, col * mix(vec3(1.0), u_ambientTint * 1.35, 0.78) + u_ambientTint * 0.10, tintA);
+      col = tinted;
+    }
+
     // Apply additive light & mist
     col += accumAdd;
     if (accumMixAmt > 0.001) {
       float a = clamp(accumMixAmt, 0.0, 0.65);
       col = mix(col, accumMixCol / max(0.001, accumMixAmt), a);
+    }
+
+    // --- Pass 2.5: Procedural Wind-Driven Storm Rain Streaks (Layer 1, Fog-of-War safe) ---
+    if (u_rainIntensity > 0.01) {
+      float rInt = clamp(u_rainIntensity, 0.0, 1.0);
+      vec2 slant = vec2(v_uv.x * aspectScale.x + v_uv.y * 0.28, v_uv.y * aspectScale.y);
+
+      // Layer A: Fine wind-driven rain
+      vec2 rGridA = vec2(slant.x * 115.0, slant.y * 7.5 - u_time * 3.8);
+      vec2 rCellA = floor(rGridA);
+      vec2 rLocA = fract(rGridA);
+      float rRndA = hash21(rCellA + vec2(0.0, floor(u_time * 0.6)));
+      float streakA = step(0.76, rRndA)
+        * smoothstep(0.18, 0.5, rLocA.x) * smoothstep(0.82, 0.5, rLocA.x)
+        * smoothstep(0.0, 0.35, rLocA.y) * smoothstep(1.0, 0.45, rLocA.y);
+
+      // Layer B: Faster foreground squall drops
+      vec2 rGridB = vec2(slant.x * 68.0 + 13.7, slant.y * 4.6 - u_time * 5.4);
+      vec2 rCellB = floor(rGridB);
+      vec2 rLocB = fract(rGridB);
+      float rRndB = hash21(rCellB + vec2(3.1, floor(u_time * 0.9)));
+      float streakB = step(0.84, rRndB)
+        * smoothstep(0.24, 0.5, rLocB.x) * smoothstep(0.76, 0.5, rLocB.x)
+        * smoothstep(0.0, 0.30, rLocB.y) * smoothstep(1.0, 0.40, rLocB.y);
+
+      float rainMask = (streakA * 0.55 + streakB * 0.95) * 0.16 * rInt;
+      col += vec3(0.74, 0.88, 0.98) * rainMask;
+    }
+
+    // --- Pass 2.6: Procedural Storm Sheet Lightning (Irregular Double-Strike Flashes) ---
+    if (u_stormLightning > 0.01) {
+      float lInt = clamp(u_stormLightning, 0.0, 1.0);
+      float cycleLen = mix(9.5, 6.2, lInt);
+      float cycleIdx = floor(u_time / cycleLen);
+      float localT = fract(u_time / cycleLen);
+      float shouldStrike = step(mix(0.55, 0.25, lInt), hash21(vec2(cycleIdx, 7.13)));
+      if (shouldStrike > 0.5) {
+        float strikeStart = 0.14 + hash21(vec2(cycleIdx, 19.7)) * 0.58;
+        float dt = localT - strikeStart;
+        if (dt >= 0.0 && dt < 0.18) {
+          // Sharp primary flash + brief restrike flutter
+          float flash1 = exp(-dt * 42.0);
+          float flash2 = 0.68 * exp(-pow((dt - 0.048) * 38.0, 2.0));
+          float flash3 = 0.35 * exp(-pow((dt - 0.092) * 34.0, 2.0));
+          float flashEnv = clamp(flash1 + flash2 + flash3, 0.0, 1.15);
+
+          // Vary directional origin per strike across sky/ocean
+          vec2 strikePos = vec2(hash21(vec2(cycleIdx, 2.3)), hash21(vec2(cycleIdx, 5.7)));
+          float spatial = 0.52 + 0.48 * smoothstep(1.35, 0.0, length(v_uv - strikePos));
+          // Water reflects lightning more vividly than dark wood interiors
+          float surfaceBoost = mix(0.62, 1.25, safeWaterGlobal);
+          float power = flashEnv * spatial * surfaceBoost * lInt * 0.44;
+          col += vec3(0.76, 0.89, 1.0) * power;
+        }
+      }
     }
 
     // --- Pass 3: Subtle Drifting Dust Motes (Procedural Bokeh) ---
@@ -532,7 +622,13 @@ export const WebGLMapShaderKonvaImage: React.FC<WebGLMapShaderKonvaImageProps> =
       time: gl.getUniformLocation(prog, 'u_time'),
       spores: gl.getUniformLocation(prog, 'u_spores'),
       globalWater: gl.getUniformLocation(prog, 'u_globalWater'),
+      waterParams: gl.getUniformLocation(prog, 'u_waterParams'),
+      excludeRotunda: gl.getUniformLocation(prog, 'u_excludeRotunda'),
       globalAstral: gl.getUniformLocation(prog, 'u_globalAstral'),
+      stormLightning: gl.getUniformLocation(prog, 'u_stormLightning'),
+      rainIntensity: gl.getUniformLocation(prog, 'u_rainIntensity'),
+      ambientTint: gl.getUniformLocation(prog, 'u_ambientTint'),
+      ambientTintAmt: gl.getUniformLocation(prog, 'u_ambientTintAmt'),
       featCount: gl.getUniformLocation(prog, 'u_featCount'),
       featType: gl.getUniformLocation(prog, 'u_featType'),
       featGeom: gl.getUniformLocation(prog, 'u_featGeom'),
@@ -577,7 +673,18 @@ export const WebGLMapShaderKonvaImage: React.FC<WebGLMapShaderKonvaImageProps> =
       gl.uniform1f(uLoc.time, simTime);
       gl.uniform1i(uLoc.spores, curPreset.spores ? 1 : 0);
       gl.uniform1i(uLoc.globalWater, curPreset.globalWater ? 1 : 0);
+      gl.uniform2f(
+        uLoc.waterParams,
+        curPreset.globalWaterSpeed ?? 1.0,
+        curPreset.globalWaterIntensity ?? 1.0
+      );
+      gl.uniform1i(uLoc.excludeRotunda, curPreset.excludeCenterRotunda ? 1 : 0);
       gl.uniform1i(uLoc.globalAstral, curPreset.globalAstral ? 1 : 0);
+      gl.uniform1f(uLoc.stormLightning, curPreset.stormLightning ?? 0.0);
+      gl.uniform1f(uLoc.rainIntensity, curPreset.rainIntensity ?? 0.0);
+      const tintRgb = curPreset.ambientTint ? hexToRgbNorm(curPreset.ambientTint) : [1, 1, 1];
+      gl.uniform3f(uLoc.ambientTint, tintRgb[0], tintRgb[1], tintRgb[2]);
+      gl.uniform1f(uLoc.ambientTintAmt, curPreset.ambientTint ? (curPreset.ambientTintStrength ?? 0.0) : 0.0);
       gl.uniform1i(uLoc.featCount, active.length);
       gl.uniform1iv(uLoc.featType, types);
       gl.uniform4fv(uLoc.featGeom, geom);

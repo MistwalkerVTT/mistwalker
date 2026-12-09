@@ -12,6 +12,8 @@ import {
   Eye,
   EyeOff,
   Loader2,
+  CloudLightning,
+  CloudRain,
 } from 'lucide-react';
 import type {
   MapShaderFeature,
@@ -250,6 +252,75 @@ export const MapShaderStudioPanel: React.FC<MapShaderStudioPanelProps> = ({
             <Sparkles className="w-3.5 h-3.5" />
             <span>Dust Motes</span>
           </button>
+        </div>
+
+        {/* Dynamic Sea State & Storm Atmosphere Sliders */}
+        <div className="space-y-1.5 pt-1 border-t border-zinc-800/70">
+          {preset?.globalWater && (
+            <label className="flex items-center gap-2 text-[10px] text-zinc-300">
+              <Waves className="w-3 h-3 text-cyan-400 shrink-0" />
+              <span className="w-16 shrink-0 text-zinc-400">Sea Chop</span>
+              <input
+                type="range"
+                min={0.5}
+                max={2.5}
+                step={0.05}
+                value={preset.globalWaterIntensity ?? 1.0}
+                onChange={(e) => {
+                  const val = parseFloat(e.target.value);
+                  updatePreset((cur) => ({
+                    ...cur,
+                    globalWaterSpeed: val,
+                    globalWaterIntensity: val,
+                  }));
+                }}
+                className="flex-1 accent-cyan-400 h-1"
+              />
+              <span className="w-8 text-right font-mono text-[9px] text-cyan-300">
+                {(preset.globalWaterIntensity ?? 1.0).toFixed(1)}x
+              </span>
+            </label>
+          )}
+
+          <label className="flex items-center gap-2 text-[10px] text-zinc-300">
+            <CloudLightning className="w-3 h-3 text-sky-300 shrink-0" />
+            <span className="w-16 shrink-0 text-zinc-400">Lightning</span>
+            <input
+              type="range"
+              min={0}
+              max={1}
+              step={0.05}
+              value={preset?.stormLightning ?? 0}
+              onChange={(e) => {
+                const val = parseFloat(e.target.value);
+                updatePreset((cur) => ({ ...cur, stormLightning: val }));
+              }}
+              className="flex-1 accent-sky-400 h-1"
+            />
+            <span className="w-8 text-right font-mono text-[9px] text-sky-300">
+              {Math.round((preset?.stormLightning ?? 0) * 100)}%
+            </span>
+          </label>
+
+          <label className="flex items-center gap-2 text-[10px] text-zinc-300">
+            <CloudRain className="w-3 h-3 text-indigo-300 shrink-0" />
+            <span className="w-16 shrink-0 text-zinc-400">Storm Rain</span>
+            <input
+              type="range"
+              min={0}
+              max={1}
+              step={0.05}
+              value={preset?.rainIntensity ?? 0}
+              onChange={(e) => {
+                const val = parseFloat(e.target.value);
+                updatePreset((cur) => ({ ...cur, rainIntensity: val }));
+              }}
+              className="flex-1 accent-indigo-400 h-1"
+            />
+            <span className="w-8 text-right font-mono text-[9px] text-indigo-300">
+              {Math.round((preset?.rainIntensity ?? 0) * 100)}%
+            </span>
+          </label>
         </div>
       </div>
 
