@@ -180,13 +180,13 @@ const makeRumToken = (actPrefix, xPct = 7.5, yPct = 68.5) =>
     category: 'character',
     isPlayer: true,
     isMonster: false,
-    hp: 67,
-    maxHp: 67,
-    ac: 14,
+    hp: 100,
+    maxHp: 100,
+    ac: 16,
     speed: 40,
     visionRadius: 60,
     avatarUrl: TOK.rum,
-    characterId: 'char_rum_coastal_crusher',
+    characterId: 'fb_rum-coastal-crusher',
   });
 
 const makeOsmortonPartyTokens = (actPrefix) => [

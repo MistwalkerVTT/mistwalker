@@ -72,6 +72,7 @@ import { DynamicLightingLayer } from './DynamicLightingLayer';
 import { GridLayer } from './GridLayer';
 import { GifImage } from './canvas/GifImage';
 import { getImageTransform } from '../lib/canvasTransforms';
+import { getOptimizedBattlemapUrl } from '../lib/mapOptimizer';
 import { DND_CONDITIONS } from '../data/defaultTokens';
 import { AnimatedFeaturesKonvaImage, AnimatedFeature, WeatherEffectType } from './AnimatedMapOverlay';
 import { WebGLMapShaderKonvaImage } from './WebGLMapShaderKonvaImage';
@@ -108,7 +109,7 @@ import {
   VisionSource,
   VisibilityPolygon
 } from '../lib/visionEngine';
-import { subscribeToActiveSession } from '../lib/firebase';
+import { subscribeToActiveSession, subscribeToCharacters, patchForgeBeyondCharacter } from '../lib/firebase';
 import {
   VttEffectInstance,
   Jb2aAssetDefinition,
@@ -1784,21 +1785,38 @@ const buildFallbackHudData = (token: Token, stats: any, customChars?: Character[
     }
   }
 
+  const isForgeBeyond = Boolean((matchedChar as any)?.isForgeBeyondSynced);
+  const fbSpellSlots = (matchedChar as any)?.liveSpellSlots;
+  const fbResources: any[] = Array.isArray((matchedChar as any)?.liveResources)
+    ? (matchedChar as any).liveResources.map((r: any, idx: number) => ({
+        id: r.id || `fb-res-${idx}`,
+        name: r.name,
+        available: Math.max(0, (Number(r.max) || 0) - (Number(r.used) || 0)),
+        total: Number(r.max) || 1,
+        resetType: r.resetOn === 'short' ? 'Short Rest' : r.resetOn === 'long' ? 'Long Rest' : 'Rest'
+      }))
+    : [];
+  const parsedWalkSpeed = parseInt((matchedChar?.speed || '30').match(/\d+/)?.[0] || '30', 10) || 30;
+  const fbHp = isForgeBeyond && typeof matchedChar?.hp === 'number' ? matchedChar.hp : hp;
+  const fbMaxHp = isForgeBeyond && typeof matchedChar?.maxHp === 'number' ? matchedChar.maxHp : maxHp;
+  const fbTempHp = isForgeBeyond && typeof matchedChar?.tempHp === 'number' ? matchedChar.tempHp : (stats?.tempHp || 0);
+  const fbAc = isForgeBeyond && typeof matchedChar?.ac === 'number' ? matchedChar.ac : ac;
+
   return {
     id: token.id,
     ddbCharacterId: ddbId ? String(ddbId) : undefined,
-    isLiveSynced: false,
+    isLiveSynced: isForgeBeyond,
     name,
     avatarUrl,
     race: matchedChar?.race || 'Adventurer',
     classLevel: matchedChar?.classLevel || 'Level 5 Hero',
     totalLevel,
-    ac,
-    currentHp: hp,
-    maxHp,
-    tempHp: stats?.tempHp || 0,
+    ac: fbAc,
+    currentHp: fbHp,
+    maxHp: fbMaxHp,
+    tempHp: fbTempHp,
     speed: matchedChar?.speed || '30 ft.',
-    walkSpeedFt: 30,
+    walkSpeedFt: parsedWalkSpeed,
     passivePerception: matchedChar?.passivePerception || 12,
     passiveInsight: matchedChar?.passiveInsight || 12,
     passiveInvestigation: matchedChar?.passiveInvestigation || 11,
@@ -1812,6 +1830,7 @@ const buildFallbackHudData = (token: Token, stats: any, customChars?: Character[
     special: special.filter(sp => !isPassiveTraitOrFeature(sp) && !spells.some(s => s.name.trim().toLowerCase() === sp.name.trim().toLowerCase())),
     traits,
     spellSlots: (() => {
+      if (fbSpellSlots && Object.keys(fbSpellSlots).length > 0) return fbSpellSlots;
       if (spells.length === 0) return {};
       const maxSpellLvl = Math.max(2, ...spells.map(s => s.level || 0), totalLevel >= 15 ? 8 : totalLevel >= 13 ? 7 : totalLevel >= 11 ? 6 : totalLevel >= 9 ? 5 : totalLevel >= 7 ? 4 : totalLevel >= 5 ? 3 : 2);
       const slots: Record<number, { level: number; total: number; used: number; available: number }> = {};
@@ -1822,7 +1841,7 @@ const buildFallbackHudData = (token: Token, stats: any, customChars?: Character[
       }
       return slots;
     })(),
-    resources: [],
+    resources: fbResources,
     canWildShape: Boolean(
       (token.name && (token.name.toLowerCase().includes("g'aiah") || token.name.toLowerCase().includes("gaiah") || isRumDruidCharacter(token.name))) ||
       (matchedChar?.name && (matchedChar.name.toLowerCase().includes("g'aiah") || matchedChar.name.toLowerCase().includes("gaiah") || isRumDruidCharacter(matchedChar.name))) ||
@@ -1833,7 +1852,11 @@ const buildFallbackHudData = (token: Token, stats: any, customChars?: Character[
       (token.name && token.name.toLowerCase().includes('stavros')) ||
       (matchedChar?.name && matchedChar.name.toLowerCase().includes('stavros'))
     ),
-    readonlyUrl: ddbId ? `https://www.dndbeyond.com/characters/${ddbId}` : '',
+    readonlyUrl: isForgeBeyond
+      ? ((matchedChar as any)?.forgeBeyondUrl || 'https://forgebeyond.up.railway.app')
+      : ddbId
+        ? `https://www.dndbeyond.com/characters/${ddbId}`
+        : '',
     lastUpdated: Date.now()
   };
 };
@@ -1899,18 +1922,11 @@ export default function PlayerView() {
 
   const effectiveMapImageUrl = useMemo(() => {
     if (!imageFile) return '';
-    // Only use resized WebP when true scene dimensions are known so token/wall/fog coordinates remain 100% locked
     const hasTrueDims = Boolean(activeSceneInfo?.mapWidth && activeSceneInfo?.mapHeight);
-    if (
-      performanceMode !== 'ultra' &&
-      hasTrueDims &&
-      (imageFile.startsWith('/uploads/') || imageFile.startsWith('/assets/dungeon3d/campaigns/')) &&
-      /\.(jpe?g|png|webp|jfif)(\?.*)?$/i.test(imageFile)
-    ) {
-      const maxDim = performanceMode === 'performance' ? 2048 : 2560;
-      return `/api/map-optimized?url=${encodeURIComponent(imageFile)}&max=${maxDim}`;
-    }
-    return imageFile;
+    return getOptimizedBattlemapUrl(imageFile, {
+      performanceMode,
+      hasTrueDimensions: hasTrueDims,
+    });
   }, [imageFile, performanceMode, activeSceneInfo?.mapWidth, activeSceneInfo?.mapHeight]);
 
   const isUsingOptimizedMap = Boolean(effectiveMapImageUrl && effectiveMapImageUrl.startsWith('/api/map-optimized'));
@@ -2069,8 +2085,34 @@ export default function PlayerView() {
     deltaHp: number;
   } | null>(null);
 
-  // Compendium Characters synced from DM
+  // Compendium Characters synced from DM + live Firestore ForgeBeyond sheets
   const [compendiumCharacters, setCompendiumCharacters] = useState<Character[]>(DEFAULT_CHARACTERS);
+
+  // Real-time Firestore mirror for ForgeBeyond character sheets (e.g. Rum's fb_rum-coastal-crusher)
+  useEffect(() => {
+    const unsub = subscribeToCharacters((remoteChars) => {
+      const fbChars = (remoteChars || []).filter(c => (c as any).isForgeBeyondSynced);
+      if (fbChars.length === 0) return;
+      setCompendiumCharacters(prev => {
+        const next = [...prev];
+        for (const fc of fbChars) {
+          const idx = next.findIndex(
+            c =>
+              c.id === fc.id ||
+              (c.name && fc.name && c.name.toLowerCase() === fc.name.toLowerCase()) ||
+              ((fc as any).forgeBeyondId && (c as any).forgeBeyondId === (fc as any).forgeBeyondId)
+          );
+          if (idx >= 0) {
+            next[idx] = fc;
+          } else {
+            next.unshift(fc);
+          }
+        }
+        return next;
+      });
+    });
+    return () => unsub();
+  }, []);
 
   // Pre-warm top JB2A spell animations into browser CacheStorage for instant zero-latency playback
   useEffect(() => {
@@ -7575,12 +7617,22 @@ export default function PlayerView() {
       if (claimedToken) {
         handleUpdateToken(claimedToken.id, { hp: nextHp, currentHp: nextHp });
       }
+      // Bidirectional live mirror back to ForgeBeyond sheet if this hero is ForgeBeyond-synced
+      const matchedFb = compendiumCharacters.find(
+        c =>
+          (c as any).isForgeBeyondSynced &&
+          (c.id === (claimedToken as any)?.characterId ||
+            (c.name && prev.name && prev.name.toLowerCase().startsWith(c.name.toLowerCase())))
+      );
+      if (matchedFb && (matchedFb as any).forgeBeyondId) {
+        patchForgeBeyondCharacter((matchedFb as any).forgeBeyondId, { hpCurrent: nextHp });
+      }
       return {
         ...prev,
         currentHp: nextHp
       };
     });
-  }, [claimedToken, handleUpdateToken]);
+  }, [claimedToken, handleUpdateToken, compendiumCharacters]);
 
   const handleAdjustSpellSlot = useCallback((level: number, delta: number) => {
     if (!delta) return;
@@ -7588,23 +7640,36 @@ export default function PlayerView() {
       if (!prev?.spellSlots?.[level]) return prev;
       const cur = prev.spellSlots[level];
       const nextAvail = Math.max(0, Math.min(cur.total, cur.available + delta));
+      const nextUsed = Math.max(0, cur.total - nextAvail);
       const charKey = String(prev.ddbCharacterId || prev.id || claimedToken?.id || prev.name);
       manualSpellSlotsRef.current[charKey] = {
         ...(manualSpellSlotsRef.current[charKey] || {}),
         [level]: { available: nextAvail, total: cur.total }
       };
+      const matchedFb = compendiumCharacters.find(
+        c =>
+          (c as any).isForgeBeyondSynced &&
+          (c.id === (claimedToken as any)?.characterId ||
+            (c.name && prev.name && prev.name.toLowerCase().startsWith(c.name.toLowerCase())))
+      );
+      if (matchedFb && (matchedFb as any).forgeBeyondId) {
+        patchForgeBeyondCharacter((matchedFb as any).forgeBeyondId, {
+          spellSlotsUsed: { [String(level)]: nextUsed }
+        });
+      }
       return {
         ...prev,
         spellSlots: {
           ...prev.spellSlots,
           [level]: {
             ...cur,
+            used: nextUsed,
             available: nextAvail
           }
         }
       };
     });
-  }, [claimedToken]);
+  }, [claimedToken, compendiumCharacters]);
 
   const handleDeclineMutation = useCallback(() => {
     if (!incomingMutationPrompt) return;
@@ -9644,6 +9709,7 @@ export default function PlayerView() {
       {isMistwalker3DEnabled && renderMode === '3d' && (
         <div className="absolute inset-0 z-[25] bg-zinc-950 flex">
           <Mistwalker3DViewportHost
+            onFallbackTo2D={() => setRenderMode('2d')}
             sceneId={activeSceneInfo?.sceneId || 'player_scene'}
             sceneTitle={activeSceneInfo?.sceneTitle || 'MistWalker 3D'}
             mapUrl={imageFile || activeSceneInfo?.mapUrl || undefined}
@@ -11276,7 +11342,11 @@ export default function PlayerView() {
               druidLevel={hudCharacterData?.totalLevel || (isRum ? 8 : 6)}
               wisModifier={4}
               characterName={isRum ? 'Rum ("Rumble")' : (activeWildShape?.originalName || hudCharacterData?.name || "G'aiah")}
-              druidSubclass={isRum ? 'Circle of the Land: Coast' : 'Circle of the Moon'}
+              druidSubclass={
+                isRum
+                  ? (hudCharacterData?.classLevel?.match(/\(([^)]+)\)/)?.[1] || 'Circle of the Sea')
+                  : 'Circle of the Moon'
+              }
               characterRace={isRum ? 'Awakened Polar Bear' : (hudCharacterData?.race || 'Wood Elf')}
               defaultKnownFormIds={isRum ? DEFAULT_RUM_KNOWN_FORM_IDS : undefined}
               storageKey={isRum ? 'rum' : undefined}

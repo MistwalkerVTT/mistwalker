@@ -84,7 +84,8 @@ import { JB2A_REGISTRY, findJb2aAsset } from './effects/db/jb2aRegistry';
 import { getAuraVideoUrl } from './effects/db/tokenFxMap';
 import { MainCampaignBar } from './components/MainCampaignBar';
 import { DashboardHomeHub } from './components/DashboardHomeHub';
-import { mergePrebuiltCampaigns } from './data/prebuilt3dCampaigns';
+import { useCampaignSubscriptions } from './hooks/useCampaignSubscriptions';
+import { getOptimizedBattlemapUrl } from './lib/mapOptimizer';
 import { MapLoadingSpinDial, MapLoadingState } from './components/MapLoadingSpinDial';
 import { AVAILABLE_TOKENS, type AvailableTokenItem, CONDITIONS, DND_CONDITIONS } from './data/defaultTokens';
 import { getImageTransform } from './lib/canvasTransforms';
@@ -409,7 +410,12 @@ export default function App() {
     return () => unsub();
   }, []);
 
-  const [imgWithCors, statusWithCors] = useImage(mapType === 'image' ? (imageFile || '') : '', 'anonymous');
+  const effectiveDmImageUrl = useMemo(() => {
+    if (mapType !== 'image' || !imageFile) return '';
+    return getOptimizedBattlemapUrl(imageFile, { preserveExactDimensions: true });
+  }, [mapType, imageFile]);
+
+  const [imgWithCors, statusWithCors] = useImage(effectiveDmImageUrl, 'anonymous');
   const [imgNoCors, statusNoCors] = useImage(statusWithCors === 'failed' && mapType === 'image' ? (imageFile || '') : '');
   const image = statusWithCors === 'loaded' ? imgWithCors : (statusNoCors === 'loaded' ? imgNoCors : (imgWithCors || imgNoCors));
   const imageStatus = statusWithCors === 'loaded' ? 'loaded' : (statusNoCors === 'loaded' ? 'loaded' : (statusWithCors === 'failed' && statusNoCors === 'failed' ? 'failed' : 'loading'));
@@ -890,6 +896,17 @@ export default function App() {
           return !isEmptyStub;
         })
         .map(c => {
+          // Live ForgeBeyond characters are already fully computed from payloadJson;
+          // treat them as the live single source of truth (never overwrite with stale DEFAULT_CHARACTERS).
+          if ((c as any).isForgeBeyondSynced) {
+            const campInfo = resolveCharacterCampaign(c);
+            return {
+              ...c,
+              ddbCampaignId: c.ddbCampaignId || campInfo.campaignId,
+              ddbCampaignTitle: c.ddbCampaignTitle || campInfo.campaignTitle,
+              avatarUrl: getCharacterTokenUrl(c.name, c.avatarUrl)
+            } as Character;
+          }
           const matchedDef = DEFAULT_CHARACTERS.find(
             def => def.id === c.id || def.name.toLowerCase() === (c.name || '').toLowerCase()
           );
@@ -922,6 +939,59 @@ export default function App() {
         }
       }
       setCompendiumCharacters(combined);
+
+      // Mirror live ForgeBeyond sheet stats (HP, Max HP, Temp HP, AC, Size) onto active board tokens
+      const fbChars = combined.filter(c => (c as any).isForgeBeyondSynced);
+      if (fbChars.length > 0) {
+        setTokens(prev => {
+          let changed = false;
+          const next = prev.map(t => {
+            const lowerTokName = (t.name || '').toLowerCase();
+            // Do not overwrite AC/size while Wild Shaped into a beast form
+            const isWildShaped = /\((giant eagle|reef shark|octopus|dire wolf|brown bear|saber|giant|polar bear)\)/i.test(t.name || '');
+            const fbMatch = fbChars.find(fc => {
+              const fbId = String((fc as any).forgeBeyondId || '');
+              const fcName = (fc.name || '').toLowerCase();
+              return (
+                (t as any).characterId === fc.id ||
+                (fbId && (t as any).forgeBeyondId === fbId) ||
+                lowerTokName === fcName ||
+                (fcName.includes('rumble') && (lowerTokName === 'rum' || lowerTokName.includes('rumble')))
+              );
+            });
+            if (!fbMatch) return t;
+            const nextHp = fbMatch.hp;
+            const nextMaxHp = fbMatch.maxHp;
+            const nextTempHp = fbMatch.tempHp || 0;
+            const nextAc = isWildShaped ? t.ac : fbMatch.ac;
+            const nextSize = isWildShaped ? t.size : (fbMatch.tokenSize || t.size || 1);
+            if (
+              t.hp === nextHp &&
+              t.currentHp === nextHp &&
+              t.maxHp === nextMaxHp &&
+              (t.tempHp || 0) === nextTempHp &&
+              t.ac === nextAc &&
+              t.size === nextSize &&
+              (t as any).characterId === fbMatch.id
+            ) {
+              return t;
+            }
+            changed = true;
+            return {
+              ...t,
+              hp: nextHp,
+              currentHp: nextHp,
+              maxHp: nextMaxHp,
+              tempHp: nextTempHp,
+              ac: nextAc,
+              size: nextSize,
+              characterId: fbMatch.id,
+              forgeBeyondId: (fbMatch as any).forgeBeyondId
+            };
+          });
+          return changed ? next : prev;
+        });
+      }
     });
     return () => unsub();
   }, []);
@@ -1395,16 +1465,12 @@ export default function App() {
     }
   }, [stagePos, stageScale, gridSize, compendiumCharacters]);
 
-  const [campaignsList, setCampaignsList] = useState<Campaign[]>([]);
-  const [lastActiveSession, setLastActiveSession] = useState<ActiveSessionData | null>(null);
-  const [isHydratingScene, setIsHydratingScene] = useState<boolean>(() => {
-    try {
-      const cached = localStorage.getItem('mistwalker_last_active_scene_meta') || localStorage.getItem('mistwalker_last_active_scene');
-      return !cached;
-    } catch {
-      return true;
-    }
-  });
+  const {
+    campaignsList,
+    setCampaignsList,
+    lastActiveSession,
+    isHydratingScene,
+  } = useCampaignSubscriptions();
   const [activeDmNotes, setActiveDmNotes] = useState<string>('');
   const [isQuickSaving, setIsQuickSaving] = useState<boolean>(false);
   const [isQuotaExceeded, setIsQuotaExceeded] = useState(false);
@@ -3773,23 +3839,7 @@ export default function App() {
 
 
 
-  // Subscribe to Campaigns list in real-time
-  useEffect(() => {
-    const unsub = subscribeToCampaigns((list) => {
-      setCampaignsList(mergePrebuiltCampaigns(list));
-      setIsHydratingScene(false);
-    });
-    return () => unsub();
-  }, []);
-
-  // Subscribe to persistent Active Session from Firestore
-  useEffect(() => {
-    const unsub = subscribeToActiveSession((session) => {
-      setLastActiveSession(session);
-      setIsHydratingScene(false);
-    });
-    return () => unsub();
-  }, []);
+  // Campaign & Active Session Firestore subscriptions are managed by useCampaignSubscriptions()
 
 
 
@@ -10731,6 +10781,7 @@ export default function App() {
             {isMistwalker3DEnabled && renderMode === '3d' && (
               <div className="absolute inset-0 z-[25] bg-zinc-950 flex">
                 <Mistwalker3DViewportHost
+                  onFallbackTo2D={() => setRenderMode('2d')}
                   sceneId={activeSceneInfo?.sceneId || 'dm_scene'}
                   sceneTitle={activeSceneInfo?.sceneTitle || 'MistWalker 3D'}
                   mapUrl={imageFile || (activeSceneInfo as any)?.mapUrl || undefined}

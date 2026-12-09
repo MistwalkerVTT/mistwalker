@@ -182,6 +182,15 @@ export const CharacterCompendiumModal: React.FC<CharacterCompendiumModalProps> =
               return !isEmptyStub;
             })
             .map(c => {
+              if ((c as any).isForgeBeyondSynced) {
+                const campInfo = resolveCharacterCampaign(c);
+                return {
+                  ...c,
+                  ddbCampaignId: c.ddbCampaignId || campInfo.campaignId,
+                  ddbCampaignTitle: c.ddbCampaignTitle || campInfo.campaignTitle,
+                  avatarUrl: getCharacterTokenUrl(c.name, c.avatarUrl)
+                } as Character;
+              }
               const matchedDef = DEFAULT_CHARACTERS.find(
                 def => def.id === c.id || def.name.toLowerCase() === (c.name || '').toLowerCase()
               );

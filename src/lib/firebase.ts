@@ -24,6 +24,11 @@ import {
 } from 'firebase/storage';
 import { getAuth, signInAnonymously, Auth } from 'firebase/auth';
 import firebaseConfig from '../../firebase-applet-config.json';
+import {
+  isForgeBeyondFirestoreDoc,
+  parseForgeBeyondDocToCharacter,
+  patchForgeBeyondSheetInFirestore
+} from './forgeBeyondSync';
 import { 
   saveLocalAsset, 
   getLocalAsset, 
@@ -379,6 +384,7 @@ export interface ActiveSessionData {
   boardAnimatedFeatures?: AnimatedFeature[];
   boardAnimatedEnabled?: boolean;
   boardWeatherEffect?: WeatherEffectType;
+  scene3d?: any;
   updatedAt: number;
   updatedBy?: string;
 }
@@ -2244,11 +2250,18 @@ export function subscribeToCharacters(
     colRef,
     (snap) => {
       const list: Character[] = snap.docs
-        .map(d => ({
-          ...(d.data() as Character),
-          id: d.data().id || d.id
-        }))
-        .filter(c => {
+        .map(d => {
+          const raw = d.data();
+          if (isForgeBeyondFirestoreDoc(raw)) {
+            return parseForgeBeyondDocToCharacter(raw, d.id);
+          }
+          return {
+            ...(raw as Character),
+            id: raw.id || d.id
+          };
+        })
+        .filter((c): c is Character => {
+          if (!c) return false;
           const isBetaDoc = Boolean(c.id.startsWith('beta_') || (c as any).isBeta);
           return IS_ENTERPRISE_BETA ? isBetaDoc : !isBetaDoc;
         });
@@ -2261,6 +2274,17 @@ export function subscribeToCharacters(
       handleFirestoreError(err, OperationType.GET, path);
     }
   );
+}
+
+export async function patchForgeBeyondCharacter(
+  forgeBeyondId: string,
+  updates: {
+    hpCurrent?: number;
+    hpTemp?: number;
+    spellSlotsUsed?: Record<string, number>;
+  }
+): Promise<boolean> {
+  return patchForgeBeyondSheetInFirestore(db, forgeBeyondId, updates);
 }
 
 export async function deleteCharacter(characterId: string): Promise<void> {
