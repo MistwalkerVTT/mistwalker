@@ -96,6 +96,49 @@ class Viewport3DErrorBoundary extends React.Component<
   }
 }
 
+const Viewport3DLoadScreen: React.FC<{
+  title?: string;
+  subtitle?: string;
+}> = ({ title, subtitle = 'Initializing 3D Engine & Shaders…' }) => (
+  <div className="w-full h-full relative overflow-hidden flex items-center justify-center bg-zinc-950 select-none">
+    <div
+      className="pointer-events-none absolute inset-0"
+      style={{
+        background:
+          'radial-gradient(circle at 50% 42%, rgba(147, 51, 234, 0.22) 0%, rgba(15, 23, 42, 0.72) 45%, rgba(9, 9, 11, 0.98) 100%)',
+      }}
+    />
+    <div className="relative z-10 flex flex-col items-center text-center max-w-md w-full px-6 space-y-5">
+      <div className="relative w-20 h-20 flex items-center justify-center">
+        <div className="absolute inset-0 rounded-full border-2 border-purple-500/25 border-t-purple-400 animate-spin" />
+        <div
+          className="absolute inset-2 rounded-full border-2 border-sky-400/20 border-b-sky-400 animate-spin"
+          style={{ animationDirection: 'reverse', animationDuration: '1.8s' }}
+        />
+        <div className="w-11 h-11 rounded-xl bg-purple-600/20 border border-purple-400/40 flex items-center justify-center shadow-[0_0_24px_rgba(168,85,247,0.35)]">
+          <Box className="w-5 h-5 text-purple-300 animate-pulse" />
+        </div>
+      </div>
+
+      <div className="space-y-1.5">
+        <div className="text-[10px] font-bold uppercase tracking-[0.24em] text-purple-300/90">
+          MistWalker 3D Tabletop
+        </div>
+        {title && (
+          <h3 className="text-sm font-semibold text-zinc-100 line-clamp-2 leading-snug">
+            {title}
+          </h3>
+        )}
+        <p className="text-xs font-mono text-zinc-400">{subtitle}</p>
+      </div>
+
+      <div className="w-64 h-1.5 rounded-full bg-zinc-800/90 overflow-hidden border border-zinc-700/60">
+        <div className="h-full w-1/3 rounded-full bg-gradient-to-r from-purple-500 via-sky-400 to-purple-500 animate-pulse" />
+      </div>
+    </div>
+  </div>
+);
+
 declare const __MISTWALKER_3D_ENABLED__: boolean | undefined;
 
 /**
@@ -257,9 +300,10 @@ export const Mistwalker3DViewportHost: React.FC<Mistwalker3DViewportBridgeProps>
       >
         <Suspense
           fallback={
-            <div className="w-full h-full flex items-center justify-center bg-zinc-950 text-zinc-400 text-sm font-mono">
-              Loading MistWalker 3D Viewport…
-            </div>
+            <Viewport3DLoadScreen
+              title={rest.sceneTitle}
+              subtitle="Loading 3D Engine & Shaders…"
+            />
           }
         >
           <LazyDungeon3DViewport
@@ -294,8 +338,8 @@ export const Mistwalker3DSandboxHost: React.FC = () => {
   return (
     <Suspense
       fallback={
-        <div className="w-screen h-screen flex items-center justify-center bg-zinc-950 text-zinc-400 text-sm font-mono">
-          Loading MistWalker 3D Sandbox…
+        <div className="w-screen h-screen">
+          <Viewport3DLoadScreen subtitle="Loading MistWalker 3D Sandbox…" />
         </div>
       }
     >
