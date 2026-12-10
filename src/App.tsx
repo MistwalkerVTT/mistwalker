@@ -10774,7 +10774,9 @@ export default function App() {
                 renderMode={renderMode}
                 onRenderModeChange={setRenderMode}
                 compact
-                className="fixed top-3 right-3 z-[60]"
+                className={`fixed top-3 z-[60] transition-all ${
+                  isRoomDrawerOpen ? 'right-[25.5rem]' : 'right-3'
+                }`}
               />
             )}
 

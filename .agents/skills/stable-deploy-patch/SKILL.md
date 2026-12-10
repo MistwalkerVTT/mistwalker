@@ -1,14 +1,14 @@
 ---
 name: stable-deploy-patch
-description: Automates the MistWalker v3.1 Railway deployment workflow. Verifies compilation (npm run build), pushes to origin/v3.1 and origin/railway-prod, triggers the Railway deployment, and verifies live health on https://mistwalker-production.up.railway.app.
+description: Automates the MistWalker v3.2 Render Test Lab deployment workflow. Verifies compilation (npm run build), pushes to origin/v3.2, triggers the Render Test Lab deployment, and verifies live health on https://mistwalker.onrender.com/. Never touches Railway production unless explicitly instructed.
 ---
 
-# MistWalker Railway Deploy Skill (v3.1)
+# MistWalker Render Test Lab Deploy Skill (v3.2)
 
-Use after completing any change on `v3.1`. **Railway (`https://mistwalker-production.up.railway.app`)** is the primary deployment target for every update. Do not deploy to Render unless explicitly requested.
+Use after completing any change on `v3.2`. **Render (`https://mistwalker.onrender.com/`)** is the active Test Lab deployment target for every update. **NEVER push to `railway-prod` or deploy to Railway unless the user explicitly instructs it.**
 
 ## Pre-checks
-1. `git branch --show-current` must be `v3.1`.
+1. `git branch --show-current` must be `v3.2`.
 2. Keep unrelated uncommitted working files intact.
 
 ## Steps
@@ -20,17 +20,17 @@ cmd.exe /c "npm run build"
 > [!IMPORTANT]
 > On any failure, halt. Do not push broken code.
 
-### 2. Push `v3.1` and `railway-prod`
+### 2. Push `v3.2`
 ```sh
-git push origin v3.1
-git push origin v3.1:railway-prod
+git push origin v3.2
 ```
+> [!CAUTION]
+> Do NOT push to `railway-prod` or `v3.1`. Railway hosts frozen stable MistWalker 3.0.
 
-### 3. Deploy to Railway
-Use `railway redeploy` against the pushed commit SHA (never `railway up`, which fails with `413 Payload Too Large` due to local `uploads/`):
+### 3. Deploy to Render Test Lab
 ```sh
-cmd.exe /c "railway redeploy -p ba24215a-6151-425d-8149-876ad1313446 -e a7456b95-0d09-44ed-a154-a16cd1092b04 -s e22a736a-af84-4813-869c-74f19c8fe0aa --commit <SHA> -y"
+node scripts/deploy.js --prod
 ```
 
 ### 4. Health check
-Confirm `https://mistwalker-production.up.railway.app/` returns HTTP 200 and serves the updated bundle.
+Confirm `https://mistwalker.onrender.com/` returns HTTP 200 and serves the updated bundle.

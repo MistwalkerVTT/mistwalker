@@ -1,13 +1,14 @@
 import type { Campaign, Chapter, Scene, SceneToken } from '../lib/firebase';
-import type { RoomAnnotation } from '../types';
+import type { AnimatedFeature, RoomAnnotation } from '../types';
 import {
   CAMPAIGN_MAP_SPECS,
   compileCampaignMapToBlueprint,
   type DeclarativeCampaignMapSpec,
   type RoomSpec,
-} from '@mistwalker/3d';
+} from '@mistwalker/3d/campaigns';
 import { CHARACTER_TOKEN_IMAGES } from './defaultCharacters';
 import { DEMO_GV_CAMPAIGN, DEMO_GV_CHAPTER, DEMO_GV_SCENE, DEMO_GV_ROOM_ZONES, DEMO_GV_TOKENS, DEMO_GV_PDF_DIGEST } from './demoCampaignGv';
+import { getVecnaCh7FallbackScene } from './vecnaCh7Fallback';
 
 const CELL_PX = 64;
 
@@ -111,9 +112,11 @@ export function compileSpecToMistWalkerScene(
     for (const enemy of roomEnemies) {
       monsterCounts.set(enemy.name, (monsterCounts.get(enemy.name) || 0) + 1);
     }
-    const monstersList = Array.from(monsterCounts.entries()).map(([mName, count]) =>
+    const enemyMonstersList = Array.from(monsterCounts.entries()).map(([mName, count]) =>
       count > 1 ? `${count}x ${mName}` : mName
     );
+    const trayList = Array.isArray((room as any).trayMonsters) ? ((room as any).trayMonsters as string[]) : [];
+    const monstersList = trayList.length > 0 ? [...trayList, ...enemyMonstersList] : enemyMonstersList;
 
     const roomInteractables = (spec.interactables || []).filter(
       (it) =>
@@ -127,8 +130,11 @@ export function compileSpecToMistWalkerScene(
     if (room.isBossRoom) {
       dmNotesParts.push('BOSS ENCOUNTER CHAMBER.');
     }
+    if ((room as any).dmNotes) {
+      dmNotesParts.push(String((room as any).dmNotes));
+    }
     if (monstersList.length > 0) {
-      dmNotesParts.push(`Creatures Present: ${monstersList.join(', ')}.`);
+      dmNotesParts.push(`Encounter Tray: ${monstersList.join(', ')}.`);
     }
     if (roomInteractables.length > 0) {
       dmNotesParts.push(
@@ -146,6 +152,11 @@ export function compileSpecToMistWalkerScene(
     dmNotesParts.push(`Architecture: ${room.floorMat} floor, ${room.wallMat} walls.`);
 
     const { roomNumber, roomName, label } = parseRoomCodeAndTitle(room.name, idx);
+    const polyGrid = (room as any).polygonGrid as Array<[number, number]> | undefined;
+    const polygonPoints =
+      Array.isArray(polyGrid) && polyGrid.length >= 3
+        ? polyGrid.flatMap(([gx, gz]) => [(gx / spec.gridW) * 100, (gz / spec.gridH) * 100])
+        : [xPct, yPct, x2Pct, yPct, x2Pct, y2Pct, xPct, y2Pct];
 
     return {
       id: `zone_${spec.id}_${room.id}`,
@@ -159,7 +170,7 @@ export function compileSpecToMistWalkerScene(
         width: wPct,
         height: hPct,
       },
-      polygonPoints: [xPct, yPct, x2Pct, yPct, x2Pct, y2Pct, xPct, y2Pct],
+      polygonPoints,
       boxedText: room.narration,
       dmNotes: dmNotesParts.join('\n\n'),
       color: room.isBossRoom ? '#ef4444' : '#f59e0b',
@@ -288,6 +299,33 @@ export function compileSpecToMistWalkerScene(
     ...spec.rooms.map((r) => `• ${r.name}: ${r.narration}`),
   ].join('\n');
 
+  // 4. Convert declarative animatedFeatures (grid coords) into MistWalker 2D boardAnimatedFeatures (%)
+  const boardAnimatedFeatures: AnimatedFeature[] = (((spec as any).animatedFeatures as any[]) || []).map((af) => {
+    const xPct = Number(((af.gx / spec.gridW) * 100).toFixed(3));
+    const yPct = Number(((af.gz / spec.gridH) * 100).toFixed(3));
+    const radiusPct = Number(((af.radiusSq / spec.gridW) * 100).toFixed(3));
+    const feat: AnimatedFeature = {
+      id: af.id,
+      type: af.type,
+      x: xPct,
+      y: yPct,
+      radius: radiusPct,
+      ...(af.intensity !== undefined ? { intensity: af.intensity } : {}),
+      ...(af.speed !== undefined ? { speed: af.speed } : {}),
+      ...(af.rotation !== undefined ? { rotation: af.rotation } : {}),
+      ...(af.opacity !== undefined ? { opacity: af.opacity } : {}),
+      ...(af.color ? { color: af.color } : {}),
+      ...(af.label ? { label: af.label } : {}),
+    };
+    if (Array.isArray(af.polygonGrid) && af.polygonGrid.length >= 3) {
+      feat.polygonPoints = af.polygonGrid.flatMap(([gx, gz]: [number, number]) => [
+        Number((((gx / spec.gridW) * 100) - xPct).toFixed(3)),
+        Number((((gz / spec.gridH) * 100) - yPct).toFixed(3)),
+      ]);
+    }
+    return feat;
+  });
+
   const scene: Scene & { scene3d?: any } = {
     sceneId: `scene-${spec.id}`,
     sceneTitle: `${spec.title} (${spec.subtitle})`,
@@ -311,6 +349,7 @@ export function compileSpecToMistWalkerScene(
       showDoorBadges: true,
     },
     roomAnnotations,
+    boardAnimatedFeatures,
     scene3d,
     updatedAt: 1700000000000,
   };
@@ -326,7 +365,7 @@ const VEOR_CHAPTER_DEFS: Array<{
 }> = [
   {
     chapterId: 'veor-chap-7-tomb-of-wayward-souls',
-    chapterLabelMatch: ['Eve of Ruin • Ch. 7'],
+    chapterLabelMatch: ['Vecna • Ch. 7 (Full T1–T27)', 'Eve of Ruin • Ch. 7'],
     chapterTitle: 'Chapter 7: Tomb of Wayward Souls (Oerth)',
     orderIndex: 0,
   },
@@ -368,10 +407,9 @@ export function getPrebuiltVecnaCampaign(): Campaign | null {
   const specs = Array.isArray(CAMPAIGN_MAP_SPECS)
     ? CAMPAIGN_MAP_SPECS.filter((s) => s.campaign === 'vecna-eve-of-ruin')
     : [];
-  if (specs.length === 0) return null;
 
   const campaignId = 'vecna-eve-of-ruin';
-  const chapters: Chapter[] = VEOR_CHAPTER_DEFS.map((def) => {
+  let chapters: Chapter[] = VEOR_CHAPTER_DEFS.map((def) => {
     const matchingSpecs = specs.filter((s) => def.chapterLabelMatch.includes(s.chapterLabel));
     return {
       chapterId: def.chapterId,
@@ -380,6 +418,22 @@ export function getPrebuiltVecnaCampaign(): Campaign | null {
       scenes: matchingSpecs.map((spec) => compileSpecToMistWalkerScene(spec, campaignId)),
     };
   }).filter((ch) => ch.scenes.length > 0);
+
+  // Pure-2D fallback: ensure Chapter 7 (Tomb of Wayward Souls T1–T27) is always available
+  // even when built without VITE_ENABLE_3D (when @mistwalker/3d/campaigns resolves to stub).
+  if (!chapters.some((ch) => ch.chapterId === 'veor-chap-7-tomb-of-wayward-souls')) {
+    chapters = [
+      {
+        chapterId: 'veor-chap-7-tomb-of-wayward-souls',
+        chapterTitle: 'Chapter 7: Tomb of Wayward Souls (Oerth)',
+        orderIndex: 0,
+        scenes: [getVecnaCh7FallbackScene()],
+      },
+      ...chapters,
+    ];
+  }
+
+  if (chapters.length === 0) return null;
 
   cachedVeorCampaign = {
     campaignId,
@@ -457,6 +511,10 @@ function mergeCampaignWithPrebuilt(saved: Campaign, prebuilt: Campaign): Campaig
             ? sc.roomAnnotations
             : psc.roomAnnotations,
         tokens: Array.isArray(sc.tokens) && sc.tokens.length > 0 ? sc.tokens : psc.tokens,
+        boardAnimatedFeatures:
+          Array.isArray(sc.boardAnimatedFeatures) && sc.boardAnimatedFeatures.length > 0
+            ? sc.boardAnimatedFeatures
+            : psc.boardAnimatedFeatures,
         ...((sc as any).scene3d || (psc as any).scene3d
           ? { scene3d: (sc as any).scene3d || (psc as any).scene3d }
           : {}),

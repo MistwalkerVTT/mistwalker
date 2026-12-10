@@ -1,5 +1,100 @@
-import React, { Suspense, useCallback } from 'react';
-import { Box } from 'lucide-react';
+import React, { Suspense, useCallback, useMemo, useState } from 'react';
+import { AlertTriangle, Box, RotateCcw } from 'lucide-react';
+import type {
+  AnimatedFeature,
+  CampaignMode,
+  RevealPoint,
+  RoomAnnotation,
+  VisionConfig,
+  WallSegment,
+  WeatherEffectType,
+} from '../../types';
+import type { Scene3DState } from '@mistwalker/3d/campaigns';
+import { getOptimizedBattlemapUrl, type MapPerformanceTier } from '../../lib/mapOptimizer';
+
+interface Viewport3DErrorBoundaryProps {
+  onFallbackTo2D?: () => void;
+  onRetry: () => void;
+  children: React.ReactNode;
+}
+
+interface Viewport3DErrorBoundaryState {
+  hasError: boolean;
+  errorMessage: string;
+}
+
+class Viewport3DErrorBoundary extends React.Component<
+  Viewport3DErrorBoundaryProps,
+  Viewport3DErrorBoundaryState
+> {
+  constructor(props: Viewport3DErrorBoundaryProps) {
+    super(props);
+    this.state = { hasError: false, errorMessage: '' };
+  }
+
+  static getDerivedStateFromError(error: Error): Viewport3DErrorBoundaryState {
+    return {
+      hasError: true,
+      errorMessage: error?.message || 'Unexpected 3D viewport error',
+    };
+  }
+
+  componentDidCatch(error: Error, info: React.ErrorInfo) {
+    console.error('[MistWalker 3D] Viewport ErrorBoundary caught:', error, info);
+  }
+
+  handleRetry = () => {
+    this.setState({ hasError: false, errorMessage: '' });
+    this.props.onRetry();
+  };
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="w-full h-full flex items-center justify-center bg-zinc-950 p-6">
+          <div className="max-w-md w-full rounded-xl bg-zinc-900 border border-rose-500/40 p-6 text-center shadow-2xl space-y-4">
+            <div className="mx-auto w-10 h-10 rounded-full bg-rose-500/15 border border-rose-500/30 flex items-center justify-center text-rose-400">
+              <AlertTriangle className="w-5 h-5" />
+            </div>
+            <div className="space-y-1">
+              <h3 className="text-sm font-bold text-zinc-100">
+                3D Viewport Interrupted
+              </h3>
+              <p className="text-xs text-zinc-400 leading-relaxed">
+                Your 2D tabletop, tokens, and campaign state are completely safe.
+              </p>
+              {this.state.errorMessage && (
+                <p className="text-[11px] font-mono text-rose-300/80 bg-zinc-950/70 rounded px-2 py-1 mt-2 break-words">
+                  {this.state.errorMessage}
+                </p>
+              )}
+            </div>
+            <div className="flex items-center justify-center gap-2 pt-1">
+              <button
+                type="button"
+                onClick={this.handleRetry}
+                className="px-3 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                Reload 3D
+              </button>
+              {this.props.onFallbackTo2D && (
+                <button
+                  type="button"
+                  onClick={this.props.onFallbackTo2D}
+                  className="px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-zinc-200 text-xs font-semibold transition-colors"
+                >
+                  Switch to 2D
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
 
 declare const __MISTWALKER_3D_ENABLED__: boolean | undefined;
 
@@ -28,40 +123,40 @@ export interface Mistwalker3DViewportBridgeProps {
   gridSize?: number;
   gridOffsetX?: number;
   gridOffsetY?: number;
-  walls: any[];
+  walls: WallSegment[];
   tokens: any[];
-  roomAnnotations?: any[];
-  boardAnimatedFeatures?: any[];
-  scene3d?: any;
+  roomAnnotations?: RoomAnnotation[];
+  boardAnimatedFeatures?: AnimatedFeature[];
+  scene3d?: Scene3DState;
   activeCombatantId?: string | null;
   selectedTokenId?: string | null;
   panToolActive?: boolean;
   isDm: boolean;
-  campaignMode?: 'creator' | 'run';
+  campaignMode?: CampaignMode;
   activeEquippedAsset?: any;
   effects?: any[];
   isFogVisible?: boolean;
-  reveals?: any[];
+  reveals?: RevealPoint[];
   polygonReveals?: number[][];
-  visionConfig?: any;
+  visionConfig?: VisionConfig;
   fogResetKey?: number;
   claimedTokenId?: string | null;
   // Host state setters (passed cleanly from App.tsx or PlayerView.tsx)
   setTokens: React.Dispatch<React.SetStateAction<any[]>>;
-  setWalls: React.Dispatch<React.SetStateAction<any[]>>;
-  setScene3d?: (next: any) => void;
+  setWalls: React.Dispatch<React.SetStateAction<WallSegment[]>>;
+  setScene3d?: (next: Scene3DState | undefined) => void;
   onMoveToken?: (id: string, px: number, py: number) => void;
   onDragMoveToken?: (id: string, px: number, py: number) => void;
   onSelectToken?: (id: string | null) => void;
-  onSelectZone?: (zone: any) => void;
+  onSelectZone?: (zone: RoomAnnotation) => void;
   onSaveScene?: () => void;
   onCastSpell?: (originPx: { x: number; y: number }, targetPx: { x: number; y: number }) => void;
   onToggleFog?: (vis: boolean) => void;
   onResetFog?: () => void;
-  onAddReveal?: (rev: any) => void;
+  onAddReveal?: (rev: RevealPoint) => void;
   onRemoveRevealsAt?: (px: number, py: number, rad: number) => void;
   onAddPolygonReveal?: (poly: number[]) => void;
-  onVisionConfigChange?: (next: any) => void;
+  onVisionConfigChange?: (next: VisionConfig) => void;
   // v3.1 Combat Targeting, Context Menu, Map Pings, Weather & Camera Hooks
   activeTargetingAction?: any;
   multiTargetTokens?: any[];
@@ -71,13 +166,14 @@ export interface Mistwalker3DViewportBridgeProps {
   mapPings?: any[];
   onTriggerPing?: (worldPxX: number, worldPxY: number, pullCamera: boolean) => void;
   cameraFocusTarget?: { x: number; y: number; tick: number } | null;
-  performanceMode?: 'performance' | 'balanced' | 'ultra';
+  performanceMode?: MapPerformanceTier;
   showHpDisplay?: boolean;
-  boardWeatherEffect?: string;
+  boardWeatherEffect?: WeatherEffectType | string;
   mapRotation?: number;
   isShaking?: boolean;
   exploredPolygons?: number[][];
   onExploredPolygonsChange?: React.Dispatch<React.SetStateAction<number[][]>>;
+  onFallbackTo2D?: () => void;
 }
 
 /**
@@ -89,9 +185,21 @@ export const Mistwalker3DViewportHost: React.FC<Mistwalker3DViewportBridgeProps>
   setWalls,
   setScene3d,
   onMoveToken,
+  onFallbackTo2D,
   isDm,
   ...rest
 }) => {
+  const [remountKey, setRemountKey] = useState(0);
+  const optimizedMapUrl = useMemo(
+    () =>
+      rest.mapUrl
+        ? getOptimizedBattlemapUrl(rest.mapUrl, {
+            performanceMode: rest.performanceMode,
+            hasTrueDimensions: Boolean(rest.mapWidth && rest.mapHeight),
+          })
+        : undefined,
+    [rest.mapUrl, rest.performanceMode, rest.mapWidth, rest.mapHeight]
+  );
   const handleMoveToken = useCallback(
     (id: string, px: number, py: number) => {
       if (onMoveToken) {
@@ -106,6 +214,15 @@ export const Mistwalker3DViewportHost: React.FC<Mistwalker3DViewportBridgeProps>
   const handleRotateToken = useCallback(
     (id: string, rot: number) => {
       setTokens((prev) => prev.map((t) => (t.id === id ? { ...t, rotationY: rot } : t)));
+    },
+    [setTokens]
+  );
+
+  const handleChangeTokenElevation = useCallback(
+    (id: string, elevationFt: number, isFlying: boolean) => {
+      setTokens((prev) =>
+        prev.map((t) => (t.id === id ? { ...t, elevation: elevationFt, isFlying } : t))
+      );
     },
     [setTokens]
   );
@@ -134,23 +251,31 @@ export const Mistwalker3DViewportHost: React.FC<Mistwalker3DViewportBridgeProps>
 
   return (
     <div className="flex-1 w-full h-full min-w-0">
-      <Suspense
-        fallback={
-          <div className="w-full h-full flex items-center justify-center bg-zinc-950 text-zinc-400 text-sm font-mono">
-            Loading MistWalker 3D Viewport…
-          </div>
-        }
+      <Viewport3DErrorBoundary
+        onFallbackTo2D={onFallbackTo2D}
+        onRetry={() => setRemountKey((k) => k + 1)}
       >
-        <LazyDungeon3DViewport
-          {...rest}
-          isDm={isDm}
-          onMoveToken={handleMoveToken}
-          onRotateToken={handleRotateToken}
-          onToggleDoor={handleToggleDoor}
-          onWallsChange={isDm ? setWalls : undefined}
-          onScene3DChange={setScene3d}
-        />
-      </Suspense>
+        <Suspense
+          fallback={
+            <div className="w-full h-full flex items-center justify-center bg-zinc-950 text-zinc-400 text-sm font-mono">
+              Loading MistWalker 3D Viewport…
+            </div>
+          }
+        >
+          <LazyDungeon3DViewport
+            key={remountKey}
+            {...rest}
+            mapUrl={optimizedMapUrl}
+            isDm={isDm}
+            onMoveToken={handleMoveToken}
+            onRotateToken={handleRotateToken}
+            onChangeTokenElevation={handleChangeTokenElevation}
+            onToggleDoor={handleToggleDoor}
+            onWallsChange={isDm ? setWalls : undefined}
+            onScene3DChange={setScene3d}
+          />
+        </Suspense>
+      </Viewport3DErrorBoundary>
     </div>
   );
 };

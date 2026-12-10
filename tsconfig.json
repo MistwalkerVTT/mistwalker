@@ -19,6 +19,9 @@
       "@/*": [
         "./*"
       ],
+      "@mistwalker/3d/campaigns": [
+        "./src/integrations/mistwalker3d/campaignsStub.ts"
+      ],
       "@mistwalker/3d": [
         "./src/integrations/mistwalker3d/stub.ts"
       ]
