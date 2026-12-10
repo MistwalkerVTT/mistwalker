@@ -14,6 +14,7 @@ import { DdbHpSyncDaemon } from "./server/ddbCampaignService";
 import { DdbGameLogDaemon } from "./server/ddbGameLogDaemon";
 import { repairMonsterToken } from "./src/data/srdMonstersCatalog";
 import { registerArenaPvpSocketHandlers } from "./server/arenaPvpManager";
+import { forgeBeyondRouter, initForgeBeyondServer } from "./server/forgebeyond/router";
 
 
 
@@ -228,6 +229,7 @@ async function startServer() {
   apiRouter.use("/ai", aiRouter);
   apiRouter.use("/ddb", ddbRouter);
   apiRouter.use("/settings", settingsRouter);
+  apiRouter.use("/", forgeBeyondRouter);
 
   // Local JB2A asset cache directory
   const jb2aCacheDir = path.resolve(process.cwd(), 'uploads', 'jb2a_cache');
@@ -392,12 +394,14 @@ async function startServer() {
       }
 
       const addon3dCampaignsDir = path.resolve(process.cwd(), '../Mistwalker 3D/public/assets/dungeon3d/campaigns');
+      const baseNoExt = filename.replace(/\.(jpe?g|png|webp|jfif)$/i, '');
+      const altFilenames = [filename, `${baseNoExt}.jpg`, `${baseNoExt}.jpeg`, `${baseNoExt}.webp`, `${baseNoExt}.png`];
       const candidates = isCampaign3dUrl
-        ? [
-            path.join(addon3dCampaignsDir, filename),
-            path.resolve(process.cwd(), 'public', 'assets', 'dungeon3d', 'campaigns', filename),
-            path.resolve(process.cwd(), 'dist', 'assets', 'dungeon3d', 'campaigns', filename),
-          ]
+        ? altFilenames.flatMap((fn) => [
+            path.join(addon3dCampaignsDir, fn),
+            path.resolve(process.cwd(), 'public', 'assets', 'dungeon3d', 'campaigns', fn),
+            path.resolve(process.cwd(), 'dist', 'assets', 'dungeon3d', 'campaigns', fn),
+          ])
         : [
             ...(persistentUploadsDir ? [path.join(persistentUploadsDir, filename)] : []),
             path.join(uploadsDir, filename),
@@ -1224,6 +1228,7 @@ async function startServer() {
   const addon3DRoot = path.resolve(process.cwd(), '../Mistwalker 3D');
   const dungeon3dAssetsDir = path.join(addon3DRoot, 'public', 'assets', 'dungeon3d');
   const models3dAssetsDir = path.join(addon3DRoot, 'public', 'assets', 'models3d');
+  const dracoAssetsDir = path.join(addon3DRoot, 'public', 'assets', 'draco');
   if (fs.existsSync(dungeon3dAssetsDir)) {
     app.use('/assets/dungeon3d', express.static(dungeon3dAssetsDir, {
       maxAge: '30d',
@@ -1232,9 +1237,31 @@ async function startServer() {
         res.setHeader('Access-Control-Allow-Origin', '*');
       }
     }));
+    // Transparent extension fallback (.png -> .jpg/.webp) for legacy Firestore scenes
+    app.get('/assets/dungeon3d/campaigns/:filename', (req, res, next) => {
+      const fn = path.basename(req.params.filename || '');
+      const base = fn.replace(/\.(jpe?g|png|webp)$/i, '');
+      for (const ext of ['.jpg', '.jpeg', '.webp', '.png']) {
+        const candidate = path.join(dungeon3dAssetsDir, 'campaigns', `${base}${ext}`);
+        if (fs.existsSync(candidate)) {
+          res.setHeader('Access-Control-Allow-Origin', '*');
+          return res.sendFile(candidate);
+        }
+      }
+      return next();
+    });
   }
   if (fs.existsSync(models3dAssetsDir)) {
     app.use('/assets/models3d', express.static(models3dAssetsDir, {
+      maxAge: '30d',
+      immutable: true,
+      setHeaders: (res) => {
+        res.setHeader('Access-Control-Allow-Origin', '*');
+      }
+    }));
+  }
+  if (fs.existsSync(dracoAssetsDir)) {
+    app.use('/assets/draco', express.static(dracoAssetsDir, {
       maxAge: '30d',
       immutable: true,
       setHeaders: (res) => {
@@ -1303,6 +1330,7 @@ async function startServer() {
 
   const server = httpServer.listen(PORT, "0.0.0.0", () => {
     console.log(`Server running on http://localhost:${PORT}`);
+    initForgeBeyondServer();
   });
 
   server.on("error", (err: any) => {

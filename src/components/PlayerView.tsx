@@ -183,6 +183,7 @@ const PlayerDdbPrivacyModal = React.lazy(() => import('./PlayerDdbPrivacyModal')
 const WildShapeModal = React.lazy(() => import('./WildShapeModal').then(m => ({ default: m.WildShapeModal })));
 const PlayerArenaMode = React.lazy(() => import('./PlayerArenaMode').then(m => ({ default: m.PlayerArenaMode })));
 const PlayerCampaignSelectModal = React.lazy(() => import('./PlayerCampaignSelectModal').then(m => ({ default: m.PlayerCampaignSelectModal })));
+const ForgeBeyondApp = React.lazy(() => import('../forgebeyond/App').then(m => ({ default: m.App })));
 
 const STATIC_MOUSE_POS = { x: 0, y: 0 };
 const noopSelectWall = () => {};
@@ -1853,7 +1854,7 @@ const buildFallbackHudData = (token: Token, stats: any, customChars?: Character[
       (matchedChar?.name && matchedChar.name.toLowerCase().includes('stavros'))
     ),
     readonlyUrl: isForgeBeyond
-      ? ((matchedChar as any)?.forgeBeyondUrl || 'https://forgebeyond.up.railway.app')
+      ? ((matchedChar as any)?.forgeBeyondUrl || (typeof window !== 'undefined' ? `${window.location.origin}/forgebeyond` : '/forgebeyond'))
       : ddbId
         ? `https://www.dndbeyond.com/characters/${ddbId}`
         : '',
@@ -2022,6 +2023,7 @@ export default function PlayerView() {
     if (typeof window === 'undefined') return false;
     const params = new URLSearchParams(window.location.search);
     if (params.get('arena') === '1' || params.get('arena') === 'true') return false;
+    if (params.get('forgebeyond') === '1' || params.get('forgebeyond') === 'true') return false;
     return !sessionStorage.getItem('mistwalker_player_station_mode');
   });
 
@@ -2962,6 +2964,12 @@ export default function PlayerView() {
     const params = new URLSearchParams(window.location.search);
     return params.get('arena') === '1' || params.get('arena') === 'true';
   });
+  const [showForgeBeyond, setShowForgeBeyond] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    const params = new URLSearchParams(window.location.search);
+    return params.get('forgebeyond') === '1' || params.get('forgebeyond') === 'true';
+  });
+  const [forgeBeyondReturnToMenu, setForgeBeyondReturnToMenu] = useState(false);
   // Only identify as a specific character for private handouts when in remote_player mode with a claimed token.
   // Shared TV tables and unclaimed viewers only receive "All Players" handouts.
   const handoutCharacterIdentity = useMemo(() => {
@@ -9173,6 +9181,24 @@ export default function PlayerView() {
                       {isFull && <span>Battle Arena</span>}
                     </button>
 
+                    {/* Integrated ForgeBeyond Character Builder & Interactive Sheet */}
+                    <button
+                      onClick={() => {
+                        setForgeBeyondReturnToMenu(false);
+                        setShowForgeBeyond(true);
+                        if (isMobile) setIsMobileSidebarOpen(false);
+                      }}
+                      className={`w-full flex items-center rounded-xl transition-all cursor-pointer border ${
+                        showForgeBeyond
+                          ? 'bg-red-500/20 border-red-500/60 text-red-200'
+                          : 'bg-zinc-900/80 hover:bg-zinc-900 border-zinc-800 text-zinc-300 hover:text-red-300 hover:border-red-500/50'
+                      } ${isFull ? 'px-2.5 py-2 gap-2 text-xs font-medium' : 'p-2.5 justify-center'}`}
+                      title="Open ForgeBeyond Character Builder & Interactive 5e Sheet"
+                    >
+                      <Shield className="w-4 h-4 text-red-400 shrink-0" />
+                      {isFull && <span>ForgeBeyond</span>}
+                    </button>
+
                     {/* Audio Volume Dial & Mute */}
                     <PlayerVolumeDial
                       volume={playerVolume}
@@ -9710,13 +9736,13 @@ export default function PlayerView() {
         </div>
       )}
 
-      {isMistwalker3DEnabled && !isUiMinimized && (
+      {isMistwalker3DEnabled && (
         <Mistwalker3DModeToggle
           renderMode={renderMode}
           onRenderModeChange={setRenderMode}
           compact
-          className={`fixed top-3 z-[60] pointer-events-auto ${
-            combatState.showCombatTracker && combatState.combatants.length > 0
+          className={`fixed top-3 z-[60] pointer-events-auto transition-all ${
+            !isUiMinimized && combatState.showCombatTracker && combatState.combatants.length > 0
               ? 'right-[15.5rem]'
               : 'right-3'
           }`}
@@ -11388,6 +11414,11 @@ export default function PlayerView() {
               setShowStationModal(false);
               setShowArenaMode(true);
             }}
+            onOpenForgeBeyond={() => {
+              setShowStationModal(false);
+              setForgeBeyondReturnToMenu(true);
+              setShowForgeBeyond(true);
+            }}
             characterName={claimedToken?.name}
           />
         </React.Suspense>
@@ -11580,6 +11611,30 @@ export default function PlayerView() {
             }}
           />
         </React.Suspense>
+      )}
+
+      {/* Integrated ForgeBeyond Character Builder & Interactive 5e Sheet */}
+      {showForgeBeyond && (
+        <div className="fixed inset-0 z-[210] overflow-y-auto bg-[#0f1419]">
+          <React.Suspense
+            fallback={
+              <div className="w-screen h-screen bg-[#0f1419] flex flex-col items-center justify-center gap-3 text-slate-300 font-mono text-xs">
+                <div className="w-10 h-10 rounded-full border-2 border-red-500/30 border-t-red-500 animate-spin" />
+                <span>Loading ForgeBeyond Character Builder…</span>
+              </div>
+            }
+          >
+            <ForgeBeyondApp
+              embedded={true}
+              onExitToMistWalker={() => {
+                setShowForgeBeyond(false);
+                if (forgeBeyondReturnToMenu && !stationMode) {
+                  setShowStationModal(true);
+                }
+              }}
+            />
+          </React.Suspense>
+        </div>
       )}
 
       {/* Toast Notification Container for Player View */}

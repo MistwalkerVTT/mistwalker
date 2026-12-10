@@ -19,7 +19,10 @@ import type {
 } from '../types/character';
 import { getCharacterTokenUrl } from '../data/defaultCharacters';
 
-export const FORGEBEYOND_BASE_URL = 'https://forgebeyond.up.railway.app';
+export const FORGEBEYOND_BASE_URL =
+  typeof window !== 'undefined' && window.location?.origin
+    ? `${window.location.origin}/forgebeyond`
+    : '/forgebeyond';
 
 type AbilityKey = 'str' | 'dex' | 'con' | 'int' | 'wis' | 'cha';
 const ABILITY_KEYS: AbilityKey[] = ['str', 'dex', 'con', 'int', 'wis', 'cha'];

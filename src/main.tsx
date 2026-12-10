@@ -7,6 +7,7 @@ import { isMistwalker3DEnabled, Mistwalker3DSandboxHost } from './integrations/m
 
 const App = lazy(() => import('./App.tsx'));
 const PlayerView = lazy(() => import('./components/PlayerView.tsx'));
+const ForgeBeyondApp = lazy(() => import('./forgebeyond/App.tsx').then(m => ({ default: m.App })));
 
 // Global safeguard for CanvasRenderingContext2D.prototype.drawImage to prevent
 // uncaught fatal exceptions when an image/canvas element has width or height of 0.
@@ -45,6 +46,12 @@ if (typeof window !== 'undefined' && window.CanvasRenderingContext2D) {
 }
 
 const searchParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+const pathname = typeof window !== 'undefined' ? window.location.pathname : '/';
+const isForgeBeyondDirect = Boolean(
+  pathname === '/forgebeyond' ||
+  pathname.startsWith('/forgebeyond/') ||
+  (searchParams && searchParams.get('view') === 'forgebeyond')
+);
 const isPlayerView = searchParams ? (searchParams.get('view') === 'player' || searchParams.get('player') === 'true') : false;
 const isDungeon3D = isMistwalker3DEnabled && Boolean(searchParams && (searchParams.get('dungeon3d') === '1' || searchParams.get('view') === 'dungeon3d'));
 
@@ -63,6 +70,27 @@ const shouldShowIntro = (): boolean => {
 };
 
 function Root() {
+  if (isForgeBeyondDirect) {
+    return (
+      <CrashRecoveryBoundary fallbackTitle="ForgeBeyond Interrupted">
+        <Suspense
+          fallback={
+            <div className="w-screen h-screen bg-[#0f1419] flex flex-col items-center justify-center gap-3 text-slate-300 font-mono text-xs">
+              <div className="w-10 h-10 rounded-full border-2 border-red-500/30 border-t-red-500 animate-spin" />
+              <span>Loading ForgeBeyond…</span>
+            </div>
+          }
+        >
+          <ForgeBeyondApp
+            embedded={false}
+            onExitToMistWalker={() => {
+              window.location.href = '/?view=player';
+            }}
+          />
+        </Suspense>
+      </CrashRecoveryBoundary>
+    );
+  }
   if (isDungeon3D) {
     return (
       <CrashRecoveryBoundary>

@@ -1,0 +1,134 @@
+/* Scoped ForgeBeyond theme tokens and components — isolated inside .forgebeyond-root
+   so MistWalker's global dark theme is never affected. */
+
+.forgebeyond-root {
+  --ddb-bg: #f4f1ea;
+  --ddb-surface: #ffffff;
+  --ddb-surface-2: #f9f7f2;
+  --ddb-border: #d8d1c5;
+  --ddb-border-strong: #b8ae9e;
+  --ddb-text: #1c1917;
+  --ddb-text-muted: #57534e;
+  --ddb-red: #c53131;
+  --ddb-red-dark: #9e2222;
+  --ddb-gold: #c99738;
+  --ddb-accent-bg: #fef2f2;
+  --ddb-header-bg: #12181c;
+  --ddb-header-text: #f8fafc;
+
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  background-color: var(--ddb-bg);
+  color: var(--ddb-text);
+  overscroll-behavior-y: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.forgebeyond-root.theme-dark {
+  --ddb-bg: #0f1419;
+  --ddb-surface: #182028;
+  --ddb-surface-2: #1e2833;
+  --ddb-border: #2c3846;
+  --ddb-border-strong: #3d4f63;
+  --ddb-text: #f1f5f9;
+  --ddb-text-muted: #94a3b8;
+  --ddb-red: #e04444;
+  --ddb-red-dark: #b92b2b;
+  --ddb-gold: #e0b052;
+  --ddb-accent-bg: #2d1619;
+  --ddb-header-bg: #090d11;
+  --ddb-header-text: #f8fafc;
+}
+
+.forgebeyond-root button,
+.forgebeyond-root a,
+.forgebeyond-root select,
+.forgebeyond-root input {
+  touch-action: manipulation;
+}
+
+@media (max-width: 639px) {
+  .forgebeyond-root input[type="text"],
+  .forgebeyond-root input[type="number"],
+  .forgebeyond-root input[type="url"],
+  .forgebeyond-root input[type="password"],
+  .forgebeyond-root select,
+  .forgebeyond-root textarea {
+    font-size: 16px;
+  }
+}
+
+.forgebeyond-root .font-display {
+  font-family: 'Cinzel', Georgia, serif;
+}
+
+.forgebeyond-root .pb-safe {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+
+.forgebeyond-root .no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.forgebeyond-root .no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Stavros-style D&D Beyond Dark Framed Sheet Cards & Interactive Dice Pill Buttons */
+.forgebeyond-root .ddb-sheet-backdrop {
+  --ddb-surface: #182028;
+  --ddb-surface-2: #11171f;
+  --ddb-border: #334155;
+  --ddb-border-strong: #64748b;
+  --ddb-text: #f1f5f9;
+  --ddb-text-muted: #94a3b8;
+  background: radial-gradient(circle at 12% 18%, rgba(201, 151, 56, 0.14), transparent 45%),
+              radial-gradient(circle at 88% 22%, rgba(56, 189, 248, 0.10), transparent 45%),
+              linear-gradient(180deg, #1b222c 0%, #10151c 100%);
+  color: #f1f5f9;
+}
+
+.forgebeyond-root .ddb-sheet-card {
+  background: linear-gradient(180deg, #1c242e 0%, #151b23 100%);
+  border: 1.5px solid #475569;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  color: #f1f5f9;
+}
+
+.forgebeyond-root .ddb-roll-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #10161d;
+  border: 1.5px solid #64748b;
+  color: #f8fafc;
+  border-radius: 6px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  transition: all 0.14s ease;
+  cursor: pointer;
+}
+
+.forgebeyond-root .ddb-roll-pill:hover {
+  border-color: #38bdf8;
+  background: #172636;
+  color: #ffffff;
+  box-shadow: 0 0 10px rgba(56, 189, 248, 0.35);
+}
+
+.forgebeyond-root .ddb-roll-pill:active {
+  transform: scale(0.95);
+  background: #c53131;
+  border-color: #ef4444;
+}
+
+/* 3D Dice canvas overlay */
+.forgebeyond-root #dice-box-canvas-container {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 90;
+}
+.forgebeyond-root #dice-box-canvas-container canvas {
+  width: 100% !important;
+  height: 100% !important;
+}

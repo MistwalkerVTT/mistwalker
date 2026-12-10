@@ -9,8 +9,10 @@ export default defineConfig(({mode}) => {
   const enable3DFlag = env.VITE_ENABLE_3D === 'true' || process.env.VITE_ENABLE_3D === 'true';
   const addon3DDir = path.resolve(__dirname, '../Mistwalker 3D');
   const addon3DEntry = path.join(addon3DDir, 'src/index.ts');
+  const addon3DCampaignsEntry = path.join(addon3DDir, 'src/campaigns.ts');
   const use3DAddon = enable3DFlag && fs.existsSync(addon3DEntry);
   const stub3DEntry = path.resolve(__dirname, 'src/integrations/mistwalker3d/stub.ts');
+  const stub3DCampaignsEntry = path.resolve(__dirname, 'src/integrations/mistwalker3d/campaignsStub.ts');
 
   if (enable3DFlag && !use3DAddon) {
     console.warn(`[MistWalker 3D] VITE_ENABLE_3D=true but ${addon3DEntry} was not found. Falling back to 2D stub.`);
@@ -26,17 +28,18 @@ export default defineConfig(({mode}) => {
       '__MISTWALKER_3D_ENABLED__': JSON.stringify(use3DAddon),
     },
     resolve: {
-      alias: {
-        '@': path.resolve(__dirname, '.'),
-        '@mistwalker/3d': use3DAddon ? addon3DEntry : stub3DEntry,
-      },
+      alias: [
+        { find: '@', replacement: path.resolve(__dirname, '.') },
+        { find: '@mistwalker/3d/campaigns', replacement: use3DAddon && fs.existsSync(addon3DCampaignsEntry) ? addon3DCampaignsEntry : stub3DCampaignsEntry },
+        { find: '@mistwalker/3d', replacement: use3DAddon ? addon3DEntry : stub3DEntry },
+      ],
       dedupe: ['react', 'react-dom', 'three'],
     },
     server: {
       hmr: process.env.DISABLE_HMR !== 'true',
       fs: use3DAddon ? { allow: [path.resolve(__dirname, '.'), addon3DDir] } : undefined,
       watch: {
-        ignored: ['**/uploads/**']
+        ignored: ['**/uploads/**', '**/public/jb2a/**', '**/dist/**', '**/node_modules_*/**']
       }
     },
     build: {
@@ -100,6 +103,9 @@ export default defineConfig(({mode}) => {
               }
               if (id.includes('src/components/CampaignBuilderModal') || id.includes('src\\components\\CampaignBuilderModal')) {
                 return 'app-campaign-builder';
+              }
+              if (id.includes('src/forgebeyond/') || id.includes('src\\forgebeyond\\')) {
+                return 'app-forgebeyond';
               }
             }
           }
