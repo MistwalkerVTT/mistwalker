@@ -138,7 +138,8 @@ export const TokenImage = React.memo(({
   const barPadding = 4;
   const barWidth = pillWidth - (barPadding * 2);
 
-  const nameY = (token.isCondition || (isPlayerView && isMonster))
+  const isSpiritualWeapon = Boolean((token as any).spiritualWeapon) || (token as any).allyId === 'ally_spiritual_weapon';
+  const nameY = (token.isCondition || isSpiritualWeapon || (isPlayerView && isMonster))
     ? tokenWidth + 4
     : pillY + pillHeight + 3;
   const nameFontSize = Math.max(12, Math.min(20, Math.round(hpFontSize * 0.85)));
@@ -574,63 +575,67 @@ export const TokenImage = React.memo(({
           </>
         )}
 
-        {/* 1. Circular Avatar Clip */}
-        <Group
-          listening={false}
-          clipFunc={(ctx) => {
-            ctx.arc(radius, radius, radius, 0, Math.PI * 2, false);
-          }}
-        >
-          {isGif ? (
-            <GifImage
-              src={effectiveTokenUrl}
-              width={tokenWidth}
-              height={tokenWidth}
-            />
-          ) : image && image.width > 0 && image.height > 0 ? (
-            <KonvaImage
-              image={image}
-              width={tokenWidth}
-              height={tokenWidth}
-              perfectDrawEnabled={false}
-              listening={false}
-            />
-          ) : (
-            <Rect
-              width={tokenWidth}
-              height={tokenWidth}
-              fill={token.isPlayer ? '#1e3a8a' : (token.category === 'ally' || (token as any).allyId) ? '#713f12' : '#7f1d1d'}
-              perfectDrawEnabled={false}
-              listening={false}
-            />
-          )}
-        </Group>
+        {/* 1. Circular Avatar Clip (hidden for Spiritual Weapon — floating JB2A graphic is the sole visual) */}
+        {!isSpiritualWeapon && (
+          <Group
+            listening={false}
+            clipFunc={(ctx) => {
+              ctx.arc(radius, radius, radius, 0, Math.PI * 2, false);
+            }}
+          >
+            {isGif ? (
+              <GifImage
+                src={effectiveTokenUrl}
+                width={tokenWidth}
+                height={tokenWidth}
+              />
+            ) : image && image.width > 0 && image.height > 0 ? (
+              <KonvaImage
+                image={image}
+                width={tokenWidth}
+                height={tokenWidth}
+                perfectDrawEnabled={false}
+                listening={false}
+              />
+            ) : (
+              <Rect
+                width={tokenWidth}
+                height={tokenWidth}
+                fill={token.isPlayer ? '#1e3a8a' : (token.category === 'ally' || (token as any).allyId) ? '#713f12' : '#7f1d1d'}
+                perfectDrawEnabled={false}
+                listening={false}
+              />
+            )}
+          </Group>
+        )}
 
-        {/* 2. Outer Circular Border Ring */}
-        <Circle
-          x={radius}
-          y={radius}
-          radius={radius}
-          stroke={
-            isSelected
-              ? "#f59e0b"
-              : flightMetrics.isElevated
-              ? flightMetrics.tierColor
-              : token.isCondition
-              ? "#ef4444"
-              : (token.category === 'ally' || (token as any).allyId)
-              ? "#eab308"
-              : (isMonsterToken(token) || token.isMonster || token.category === 'monster' || token.isPlayer === false)
-              ? "#f43f5e"
-              : "#10b981"
-          }
-          strokeWidth={isSelected ? 3.5 : flightMetrics.isElevated ? 3.2 : (token.category === 'ally' || (token as any).allyId) ? 3 : 2.5}
-          shadowColor={isSelected ? "#f59e0b" : undefined}
-          shadowBlur={isSelected ? 8 : 0}
-          shadowForStrokeEnabled={false}
-          perfectDrawEnabled={false}
-          listening={false}
-        />
+        {/* 2. Outer Circular Border Ring (hidden for Spiritual Weapon) */}
+        {!isSpiritualWeapon && (
+          <Circle
+            x={radius}
+            y={radius}
+            radius={radius}
+            stroke={
+              isSelected
+                ? "#f59e0b"
+                : flightMetrics.isElevated
+                ? flightMetrics.tierColor
+                : token.isCondition
+                ? "#ef4444"
+                : (token.category === 'ally' || (token as any).allyId)
+                ? "#eab308"
+                : (isMonsterToken(token) || token.isMonster || token.category === 'monster' || token.isPlayer === false)
+                ? "#f43f5e"
+                : "#10b981"
+            }
+            strokeWidth={isSelected ? 3.5 : flightMetrics.isElevated ? 3.2 : (token.category === 'ally' || (token as any).allyId) ? 3 : 2.5}
+            shadowColor={isSelected ? "#f59e0b" : undefined}
+            shadowBlur={isSelected ? 8 : 0}
+            shadowForStrokeEnabled={false}
+            perfectDrawEnabled={false}
+            listening={false}
+          />
+        )}
 
         {/* 2.5 Animated Spectral Wings, Updraft Wind Vortex, Clouds & Altitude Badge */}
         <TokenAerialOverlay
@@ -653,7 +658,7 @@ export const TokenImage = React.memo(({
         <TokenBubblesKonvaOverlay bubbles={token.bubbles} tokenWidth={tokenWidth} />
 
         {/* 3. AC Shield Badge on Top-Left */}
-        {!token.isCondition && (!isPlayerView || !isMonster) && (
+        {!token.isCondition && !isSpiritualWeapon && (!isPlayerView || !isMonster) && (
           <Group x={12} y={12} listening={false}>
             <Circle
               radius={11}
@@ -691,7 +696,7 @@ export const TokenImage = React.memo(({
         )}
 
         {/* 4. Large, High-Contrast HP Pill Badge directly tied to D&D Beyond & Character Sheet (Monsters NEVER show HP in player view) */}
-        {!token.isCondition && (!isPlayerView || !isMonster) && (
+        {!token.isCondition && !isSpiritualWeapon && (!isPlayerView || !isMonster) && (
           <Group x={pillX} y={pillY} listening={false}>
             {/* Dark slate container badge */}
             <Rect

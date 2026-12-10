@@ -384,6 +384,7 @@ const PlayerToken = React.memo(({
   }, [token.conditions, matchedCombatant]);
 
   const isCondition = Boolean(token.isCondition);
+  const isSpiritualWeapon = Boolean((token as any).spiritualWeapon) || (token as any).allyId === 'ally_spiritual_weapon';
   const isAlly = !isCondition && (token.category === 'ally' || !!(token as any).allyId);
   const isMonster = !isCondition && !isAlly && (isMonsterToken(token) || token.isMonster === true || token.category === 'monster' || token.isPlayer === false);
 
@@ -592,7 +593,7 @@ const PlayerToken = React.memo(({
   const barPadding = 4;
   const barWidth = pillWidth - (barPadding * 2);
 
-  const nameY = (isMonster || isCondition)
+  const nameY = (isMonster || isCondition || isSpiritualWeapon)
     ? tokenPx + 4
     : pillY + pillHeight + 3;
   const nameFontSize = Math.max(12, Math.min(20, Math.round(hpFontSize * 0.85)));
@@ -943,71 +944,75 @@ const PlayerToken = React.memo(({
           />
         </Group>
 
-        {/* 1. Circular Avatar Clip */}
-        <Group
-          listening={false}
-          clipFunc={(ctx) => {
-            ctx.arc(radius, radius, radius, 0, Math.PI * 2, false);
-          }}
-        >
-          {isGif && resolvedUrl ? (
-            <GifImage
-              src={resolvedUrl}
-              width={tokenPx}
-              height={tokenPx}
-            />
-          ) : img && img.width > 0 && img.height > 0 ? (
-            <KonvaImage
-              image={img}
-              width={tokenPx}
-              height={tokenPx}
-              perfectDrawEnabled={false}
-              listening={false}
-            />
-          ) : (
-            <>
-              <Rect
+        {/* 1. Circular Avatar Clip (hidden for Spiritual Weapon — floating JB2A graphic is the sole visual) */}
+        {!isSpiritualWeapon && (
+          <Group
+            listening={false}
+            clipFunc={(ctx) => {
+              ctx.arc(radius, radius, radius, 0, Math.PI * 2, false);
+            }}
+          >
+            {isGif && resolvedUrl ? (
+              <GifImage
+                src={resolvedUrl}
                 width={tokenPx}
                 height={tokenPx}
-                fill={token.isPlayer ? '#1e3a8a' : isAlly ? '#713f12' : '#7f1d1d'}
-                perfectDrawEnabled={false}
-                listening={false}
               />
-              <Circle
-                x={radius}
-                y={radius}
-                radius={radius * 0.72}
-                fill={token.isPlayer ? '#1d4ed8' : isAlly ? '#eab308' : '#991b1b'}
-                perfectDrawEnabled={false}
-                listening={false}
-              />
-              <Text
-                x={0}
-                y={radius - Math.round(tokenPx * 0.22)}
+            ) : img && img.width > 0 && img.height > 0 ? (
+              <KonvaImage
+                image={img}
                 width={tokenPx}
-                align="center"
-                text={(token.name || 'P').charAt(0).toUpperCase()}
-                fontSize={Math.round(tokenPx * 0.44)}
-                fontStyle="bold"
-                fontFamily="sans-serif"
-                fill="white"
+                height={tokenPx}
                 perfectDrawEnabled={false}
                 listening={false}
               />
-            </>
-          )}
-        </Group>
+            ) : (
+              <>
+                <Rect
+                  width={tokenPx}
+                  height={tokenPx}
+                  fill={token.isPlayer ? '#1e3a8a' : isAlly ? '#713f12' : '#7f1d1d'}
+                  perfectDrawEnabled={false}
+                  listening={false}
+                />
+                <Circle
+                  x={radius}
+                  y={radius}
+                  radius={radius * 0.72}
+                  fill={token.isPlayer ? '#1d4ed8' : isAlly ? '#eab308' : '#991b1b'}
+                  perfectDrawEnabled={false}
+                  listening={false}
+                />
+                <Text
+                  x={0}
+                  y={radius - Math.round(tokenPx * 0.22)}
+                  width={tokenPx}
+                  align="center"
+                  text={(token.name || 'P').charAt(0).toUpperCase()}
+                  fontSize={Math.round(tokenPx * 0.44)}
+                  fontStyle="bold"
+                  fontFamily="sans-serif"
+                  fill="white"
+                  perfectDrawEnabled={false}
+                  listening={false}
+                />
+              </>
+            )}
+          </Group>
+        )}
 
-        {/* 2. Outer Circular Border Ring (Allies are bright yellow, Players blue, Monsters & Condition markers red) */}
-        <Circle
-          x={radius}
-          y={radius}
-          radius={radius}
-          stroke={isCondition ? '#ef4444' : isClaimed ? '#10b981' : flightMetrics.isElevated ? flightMetrics.tierColor : isAlly ? '#eab308' : token.isPlayer ? '#38bdf8' : '#ef4444'}
-          strokeWidth={isClaimed ? 3.5 : flightMetrics.isElevated ? 3.2 : isAlly ? 3 : 2.5}
-          perfectDrawEnabled={false}
-          listening={false}
-        />
+        {/* 2. Outer Circular Border Ring (hidden for Spiritual Weapon) */}
+        {!isSpiritualWeapon && (
+          <Circle
+            x={radius}
+            y={radius}
+            radius={radius}
+            stroke={isCondition ? '#ef4444' : isClaimed ? '#10b981' : flightMetrics.isElevated ? flightMetrics.tierColor : isAlly ? '#eab308' : token.isPlayer ? '#38bdf8' : '#ef4444'}
+            strokeWidth={isClaimed ? 3.5 : flightMetrics.isElevated ? 3.2 : isAlly ? 3 : 2.5}
+            perfectDrawEnabled={false}
+            listening={false}
+          />
+        )}
 
         {/* 2.5 Animated Spectral Wings, Updraft Wind Vortex, Clouds & Altitude Badge */}
         <TokenAerialOverlay
@@ -1061,7 +1066,7 @@ const PlayerToken = React.memo(({
         <TokenBubblesKonvaOverlay bubbles={token.bubbles} tokenWidth={tokenPx} />
 
         {/* 4. Large, High-Contrast HP Pill Badge directly tied to D&D Beyond & Character Sheet (PLAYERS & ALLIES ONLY - Monsters & Condition tokens NEVER show HP in player view) */}
-        {showHp && !isCondition && (!isMonster || isAlly) && (
+        {showHp && !isCondition && !isSpiritualWeapon && (!isMonster || isAlly) && (
           <Group x={pillX} y={pillY} listening={false}>
             {/* Dark slate container badge */}
             <Rect
