@@ -72,6 +72,22 @@ const PENDING_PARTY_MEMBERS = [
     visionRadius: 60,
     playerName: 'Player',
   },
+  {
+    placeholderId: 'char_osmorton_ipax',
+    tokenKey: 'ipax',
+    name: 'IPax',
+    matchKeywords: ['ipax'],
+    avatarUrl: '/assets/tokens/osmorton/ipax.jpg',
+    preferCustomAvatar: true,
+    race: 'Thri-kreen',
+    classLevel: 'Level 8 (Pending D&D Beyond Sync)',
+    hp: 55,
+    maxHp: 55,
+    ac: 15,
+    speed: '30 ft.',
+    visionRadius: 60,
+    playerName: 'Player',
+  },
 ];
 
 const PARTY_SLOTS = [

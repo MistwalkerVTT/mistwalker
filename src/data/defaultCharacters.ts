@@ -31,7 +31,8 @@ export const CHARACTER_TOKEN_IMAGES: Record<string, string> = {
   'persephone marigold dawnblossom': '/assets/tokens/osmorton/persephone_marigold_dawnblossom.jpg',
   'dawnblossom': '/assets/tokens/osmorton/persephone_marigold_dawnblossom.jpg',
   'gadgmoid': '/assets/tokens/osmorton/detective_gadgmoid.jpg',
-  'detective gadgmoid': '/assets/tokens/osmorton/detective_gadgmoid.jpg'
+  'detective gadgmoid': '/assets/tokens/osmorton/detective_gadgmoid.jpg',
+  'ipax': '/assets/tokens/osmorton/ipax.jpg'
 };
 
 export function getCharacterTokenUrl(name: string, customAvatarUrl?: string): string {
