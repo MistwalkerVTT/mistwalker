@@ -3893,23 +3893,23 @@ export const JB2A_REGISTRY: Jb2aAssetDefinition[] = [
   {
     "id": "jump",
     "name": "Jump",
-    "label": "Jump (Wind-Lifted Leap Buff)",
+    "label": "Jump (Kinetic Wind-Burst Leap)",
     "level": 1,
     "school": "transmutation",
     "paradigm": "aura",
     "shape": "aura",
     "targetType": "single",
     "rangeFt": 5,
-    "defaultSizeFt": 5,
-    "color": "#e0f2fe",
-    "webm": "/jb2a/Library/Generic/Wind/WindLines01_01_Regular_White_500x500.webm",
-    "thumb": "/jb2a/Library/Generic/Wind/WindLines01_01_Regular_White_500x500.webm",
+    "defaultSizeFt": 10,
+    "color": "#38bdf8",
+    "webm": "/jb2a/Community/JackKerouac/shockwave_CIRCLE_01.webm",
+    "thumb": "/jb2a/Community/JackKerouac/shockwave_CIRCLE_01.webm",
     "loopWebm": "/jb2a/Community/JackKerouac/air_whisps_CIRCLE_01.webm",
     "isPersistent": true,
     "blendMode": "screen",
     "soundKey": "wind_whoosh",
     "tags": ["jump", "leap", "spring", "longstrider"],
-    "render3d": { "projection": "token_aura", "elevationFt": 0.2 }
+    "render3d": { "projection": "token_aura", "elevationFt": 0.25 }
   },
   {
     "id": "water_breathing",
@@ -4102,7 +4102,7 @@ export const findJb2aAsset = (idOrName: string): Jb2aAssetDefinition | undefined
   if (n.includes('heat metal')) return byId('heat_metal');
   if (n.includes('shape water')) return byId('shape_water');
   if (n.includes('speak with animals')) return byId('speak_with_animals');
-  if (n === 'jump' || n.includes('jump spell')) return byId('jump');
+  if (/\bjump\b/.test(n)) return byId('jump');
   if (n.includes('water breathing') || n.includes('water walk')) return byId('water_breathing');
   if (n.includes('tidal wave')) return byId('tidal_wave');
   if (n.includes('control water') || n.includes('watery sphere') || n.includes('wall of water')) return byId('control_water');

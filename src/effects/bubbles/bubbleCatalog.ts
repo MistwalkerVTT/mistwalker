@@ -557,6 +557,18 @@ export const LASTING_DEBUFF_SPELLS: DebuffSpellConfig[] = [
     targetType: 'target'
   },
   {
+    spellKey: 'jump',
+    name: 'Jump',
+    aliases: ['jump', 'jump spell', 'leaping'],
+    subLabel: 'JUMP',
+    icon: '🦘',
+    color: '#38bdf8',
+    description: 'Jump distance is tripled (or spend 10 ft of movement to leap 30 ft in 2024 rules) for 1 minute.',
+    style: 'glow',
+    behavior: 'keep_effect_and_badge',
+    targetType: 'target'
+  },
+  {
     spellKey: 'mirror_image',
     name: 'Mirror Image',
     aliases: ['mirror image', 'mirror_image'],
