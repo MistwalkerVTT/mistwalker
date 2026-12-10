@@ -1534,7 +1534,10 @@ export default function App() {
   const [showCombatTracker, setShowCombatTracker] = useState<boolean>(false);
   const [showCriticalHitsModal, setShowCriticalHitsModal] = useState<boolean>(false);
 
-  // DM-Only Interactive Tutorial for Aboard the Osmorton (auto-opens once on first load, reopenable anytime)
+  // DM-Only Interactive Tutorial for Aboard the Osmorton (only shown on Railway stable production)
+  const isRailwayStableHost =
+    typeof window !== 'undefined' &&
+    window.location.hostname.toLowerCase() === 'mistwalker-production.up.railway.app';
   const isOsmortonActive = Boolean(
     activeSceneInfo?.campaignId === 'aboard-the-osmorton' ||
     /osmorton/i.test(activeSceneInfo?.sceneTitle || '') ||
@@ -1542,10 +1545,14 @@ export default function App() {
     /osmorton/i.test(activeSceneInfo?.mapUrl || '') ||
     /osmorton/i.test(imageFile || '')
   );
+  const canShowOsmortonDmTutorial = isRailwayStableHost && isOsmortonActive;
   const [showOsmortonDmTutorial, setShowOsmortonDmTutorial] = useState<boolean>(false);
 
   useEffect(() => {
-    if (!isOsmortonActive) return;
+    if (!canShowOsmortonDmTutorial) {
+      setShowOsmortonDmTutorial(false);
+      return;
+    }
     try {
       const seen = localStorage.getItem('mistwalker_osmorton_dm_tutorial_seen_v1');
       if (seen !== '1') {
@@ -1554,7 +1561,7 @@ export default function App() {
     } catch {
       setShowOsmortonDmTutorial(true);
     }
-  }, [isOsmortonActive]);
+  }, [canShowOsmortonDmTutorial]);
   const [autoApplyMonsterDamage, setAutoApplyMonsterDamage] = useState<boolean>(() => {
     try {
       const saved = localStorage.getItem('mistwalker_auto_apply_monster_damage');
@@ -12554,7 +12561,7 @@ export default function App() {
                     <Sparkles className="w-3.5 h-3.5 text-sky-300" />
                     <span>{activeMapShaderPreset ? 'Studio' : 'Animate Map'}</span>
                   </button>
-                  {isOsmortonActive && (
+                  {canShowOsmortonDmTutorial && (
                     <button
                       type="button"
                       onClick={() => setShowOsmortonDmTutorial(true)}
@@ -12567,19 +12574,21 @@ export default function App() {
                   )}
                 </div>
 
-                <OsmortonDmTutorialModal
-                  isOpen={showOsmortonDmTutorial}
-                  activeSceneTitle={activeSceneInfo?.sceneTitle}
-                  onOpenShaderStudio={() => setShowMapShaderStudio(true)}
-                  onClose={(dontShowAgain) => {
-                    setShowOsmortonDmTutorial(false);
-                    if (dontShowAgain) {
-                      try {
-                        localStorage.setItem('mistwalker_osmorton_dm_tutorial_seen_v1', '1');
-                      } catch {}
-                    }
-                  }}
-                />
+                {canShowOsmortonDmTutorial && (
+                  <OsmortonDmTutorialModal
+                    isOpen={showOsmortonDmTutorial}
+                    activeSceneTitle={activeSceneInfo?.sceneTitle}
+                    onOpenShaderStudio={() => setShowMapShaderStudio(true)}
+                    onClose={(dontShowAgain) => {
+                      setShowOsmortonDmTutorial(false);
+                      if (dontShowAgain) {
+                        try {
+                          localStorage.setItem('mistwalker_osmorton_dm_tutorial_seen_v1', '1');
+                        } catch {}
+                      }
+                    }}
+                  />
+                )}
 
                 {(() => {
                   const singleSelectedPoly = selectedTokenIds.length === 1
