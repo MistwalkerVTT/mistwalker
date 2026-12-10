@@ -4697,6 +4697,131 @@ export default function App() {
     };
   }, [socketRef.current]);
 
+  // Auto-clean Spiritual Weapon visual effect whenever its token is deleted from the battlemap
+  useEffect(() => {
+    setEffects(prev => {
+      const staleIds = prev
+        .filter(e => e.assetKey === 'spiritual_weapon' && e.attachedTokenId && !tokens.some(t => t.id === e.attachedTokenId))
+        .map(e => e.id);
+      if (staleIds.length === 0) return prev;
+      if (socketRef.current?.connected) {
+        staleIds.forEach(id => socketRef.current?.emit('EFFECT_REMOVE', { id }));
+      }
+      return prev.filter(e => !staleIds.includes(e.id));
+    });
+  }, [tokens]);
+
+  const isSpiritualWeaponAsset = useCallback((asset?: { id?: string; name?: string } | null) => {
+    if (!asset) return false;
+    return asset.id === 'spiritual_weapon' || (asset.name || '').toLowerCase().includes('spiritual weapon');
+  }, []);
+
+  // Spawn a selectable, moveable Spiritual Weapon token with its looping JB2A VFX locked onto it
+  const spawnDmSpiritualWeapon = useCallback((
+    asset: Jb2aAssetDefinition,
+    worldPos: { x: number; y: number },
+    casterToken?: Token | null,
+    action?: any
+  ) => {
+    const ownerId = casterToken?.id || 'dm';
+    const ownerFirstName = casterToken?.name ? casterToken.name.split(/[\s"(]+/)[0] : '';
+    const wSnapX = Math.floor((worldPos.x - gridOffsetX) / gridSize) * gridSize + gridOffsetX;
+    const wSnapY = Math.floor((worldPos.y - gridOffsetY) / gridSize) * gridSize + gridOffsetY;
+    const wCenterX = wSnapX + gridSize / 2;
+    const wCenterY = wSnapY + gridSize / 2;
+    const swThumb = asset.thumb || '/jb2a/Library/2nd_Level/Spiritual_Weapon/SpiritualWeapon_Club01_02_Spectral_Green_Thumb.webp';
+    const weaponId = `spiritual_weapon_${ownerId}_${Date.now()}`;
+
+    const weaponToken: any = {
+      id: weaponId,
+      name: ownerFirstName ? `Spiritual Weapon (${ownerFirstName})` : 'Spiritual Weapon',
+      url: swThumb,
+      avatarUrl: swThumb,
+      x: wSnapX,
+      y: wSnapY,
+      size: 1,
+      hp: 20,
+      maxHp: 20,
+      currentHp: 20,
+      ac: 15,
+      speed: 20,
+      category: 'ally',
+      allyId: 'ally_spiritual_weapon',
+      isPlayer: false,
+      isMonster: false,
+      visionEnabled: false,
+      spiritualWeapon: {
+        ownerId,
+        hitBonus: action?.hitBonus || '+5',
+        damageFormula: action?.damageFormula || '1d8 + 3',
+        castLevel: action?.castAtLevel ?? action?.level ?? 2
+      }
+    };
+
+    // Replace previous Spiritual Weapon for the same caster (if a caster was selected)
+    const previousWeapon = casterToken
+      ? tokensRef.current.find((t: any) => t?.spiritualWeapon?.ownerId === ownerId)
+      : null;
+
+    setTokens(prev => {
+      const next = [
+        ...prev.filter(t => !previousWeapon || t.id !== previousWeapon.id),
+        weaponToken as Token
+      ];
+      tokensRef.current = next;
+      const curSlot = activeMapIdRef.current;
+      if (mapsDataRef.current[curSlot]) {
+        mapsDataRef.current[curSlot].tokens = next;
+      }
+      if (socketRef.current?.connected && (curSlot === liveMapIdRef.current)) {
+        socketRef.current.emit('SYNC_TOKENS', next);
+      }
+      return next;
+    });
+    setSelectedTokenIds([weaponId]);
+
+    const weaponEffect: VttEffectInstance = {
+      id: `eff_spiritual_weapon_${Date.now()}`,
+      name: weaponToken.name,
+      label: asset.label || 'Spiritual Weapon',
+      assetKey: 'spiritual_weapon',
+      videoUrl: asset.webm,
+      loopVideoUrl: asset.loopWebm,
+      thumbUrl: swThumb,
+      paradigm: 'point',
+      x: wCenterX,
+      y: wCenterY,
+      sizeFt: asset.defaultSizeFt || 5,
+      rotation: 0,
+      opacity: 1.0,
+      blendMode: asset.blendMode,
+      isPersistent: true,
+      loop: true,
+      attachedTokenId: weaponId,
+      ownerId,
+      casterName: casterToken?.name || 'DM',
+      castTime: Date.now(),
+      durationMs: 60000,
+      soundKey: asset.soundKey,
+      color: asset.color
+    };
+
+    setEffects(prev => [
+      ...prev.filter(e => !(casterToken && e.assetKey === 'spiritual_weapon' && e.ownerId === ownerId)),
+      weaponEffect
+    ]);
+    if (asset.soundKey) soundCatalog.play(asset.soundKey);
+    if (socketRef.current?.connected) {
+      socketRef.current.emit('EFFECT_SPAWN', weaponEffect);
+    }
+
+    toast.success(`Conjured ${weaponToken.name}!`, {
+      description: 'Click & drag the Spiritual Weapon token anywhere on the map (20 ft speed).'
+    });
+
+    return { weaponToken, weaponEffect };
+  }, [gridSize, gridOffsetX, gridOffsetY]);
+
   const executeMonsterRoll = useCallback((token: Token, action: MonsterActionItem) => {
     // Play JB2A visual & audio cue on the monster token
     const matchedAsset = resolveMonsterActionJb2aAsset(action);
@@ -4995,6 +5120,24 @@ export default function App() {
       (lastingDebuff.behavior ?? 'replace_after_cast') === 'replace_after_cast'
     );
 
+    // Spiritual Weapon: spawn as a selectable, moveable token with attached looping VFX
+    if (isSpiritualWeaponAsset(activeEquippedAsset)) {
+      spawnDmSpiritualWeapon(activeEquippedAsset, target, selectedToken, activeDmMonsterAction);
+      if (activeDmMonsterAction) {
+        const singleSelected = selectedTokenIds.length === 1 ? tokens.find(t => t.id === selectedTokenIds[0]) : null;
+        const targetCreature = findTargetTokenFromPoint(target, undefined, undefined, singleSelected?.id);
+        if (targetCreature && handleDmTargetTokenRef.current) {
+          handleDmTargetTokenRef.current(targetCreature, activeDmMonsterAction, true);
+        }
+        setActiveDmMonsterAction(null);
+      }
+      setAimOrigin(null);
+      setAimCurrent(null);
+      setActiveEquippedAsset(null);
+      setTool('pan');
+      return;
+    }
+
     const newEffect: VttEffectInstance = {
       id: `eff_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
       name: hitToken ? `${activeEquippedAsset.name} (${hitToken.name})` : activeEquippedAsset.name,
@@ -5089,7 +5232,7 @@ export default function App() {
     setAimCurrent(null);
     setActiveEquippedAsset(null);
     setTool('pan');
-  }, [activeEquippedAsset, activeDmMonsterAction, selectedTokenIds, tokens, executeMonsterRoll, findTargetTokenFromPoint]);
+  }, [activeEquippedAsset, activeDmMonsterAction, selectedTokenIds, tokens, executeMonsterRoll, findTargetTokenFromPoint, isSpiritualWeaponAsset, spawnDmSpiritualWeapon]);
 
   const handleEquipAsset = useCallback((asset: Jb2aAssetDefinition) => {
     setActiveEquippedAsset(asset);
@@ -5810,53 +5953,57 @@ export default function App() {
     const aimAngleDeg = Math.atan2(targetCenter.y - casterCenter.y, targetCenter.x - casterCenter.x) * (180 / Math.PI);
 
     if (matchedAsset && !skipVisualEffect) {
-      const newEffect: VttEffectInstance = {
-        id: `eff_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
-        name: isSelfTarget ? matchedAsset.name : `${matchedAsset.name} (${targetToken.name})`,
-        label: isSelfTarget ? matchedAsset.label : `${matchedAsset.label} on ${targetToken.name}`,
-        assetKey: matchedAsset.id,
-        videoUrl: (isTrajectory && matchedAsset.projectileWebm) ? matchedAsset.projectileWebm : matchedAsset.webm,
-        loopVideoUrl: matchedAsset.loopWebm,
-        thumbUrl: matchedAsset.thumb,
-        paradigm: isTrajectory ? 'projectile' : matchedAsset.paradigm,
-        x: isTrajectory ? casterCenter.x : targetCenter.x,
-        y: isTrajectory ? casterCenter.y : targetCenter.y,
-        originX: casterCenter.x,
-        originY: casterCenter.y,
-        targetX: targetCenter.x,
-        targetY: targetCenter.y,
-        sizeFt: matchedAsset.defaultSizeFt || 5,
-        rotation: (isTrajectory || isDirectionalMeleeOrCone) ? aimAngleDeg : 0,
-        opacity: 1.0,
-        blendMode: matchedAsset.blendMode,
-        isPersistent: Boolean(matchedAsset.isPersistent),
-        loop: Boolean(matchedAsset.isPersistent),
-        attachedTokenId: isSelfTarget ? singleToken.id : undefined,
-        castTime: Date.now(),
-        durationMs: isTrajectory ? 2500 : 4000,
-        soundKey: matchedAsset.soundKey || 'sword-hit',
-        color: matchedAsset.color,
-        trajectory: isTrajectory ? {
-          startX: casterCenter.x,
-          startY: casterCenter.y,
-          endX: targetCenter.x,
-          endY: targetCenter.y,
-          speedPxSec: 1400,
-          burstOnImpact: true,
-          burstVideoUrl: matchedAsset.burstWebm || matchedAsset.webm,
-          burstSoundKey: matchedAsset.soundKey || 'sword-hit'
-        } : undefined,
-        ownerId: singleToken.id,
-        casterName: singleToken.name
-      };
-      setEffects(prev => [...prev, newEffect]);
-      if (matchedAsset.soundKey) {
-        soundCatalog.play(matchedAsset.soundKey);
+      if (isSpiritualWeaponAsset(matchedAsset)) {
+        spawnDmSpiritualWeapon(matchedAsset, targetCenter, singleToken, action);
       } else {
-        soundCatalog.play('sword-hit');
-      }
-      if (socketRef.current?.connected) {
-        socketRef.current.emit('EFFECT_SPAWN', newEffect);
+        const newEffect: VttEffectInstance = {
+          id: `eff_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+          name: isSelfTarget ? matchedAsset.name : `${matchedAsset.name} (${targetToken.name})`,
+          label: isSelfTarget ? matchedAsset.label : `${matchedAsset.label} on ${targetToken.name}`,
+          assetKey: matchedAsset.id,
+          videoUrl: (isTrajectory && matchedAsset.projectileWebm) ? matchedAsset.projectileWebm : matchedAsset.webm,
+          loopVideoUrl: matchedAsset.loopWebm,
+          thumbUrl: matchedAsset.thumb,
+          paradigm: isTrajectory ? 'projectile' : matchedAsset.paradigm,
+          x: isTrajectory ? casterCenter.x : targetCenter.x,
+          y: isTrajectory ? casterCenter.y : targetCenter.y,
+          originX: casterCenter.x,
+          originY: casterCenter.y,
+          targetX: targetCenter.x,
+          targetY: targetCenter.y,
+          sizeFt: matchedAsset.defaultSizeFt || 5,
+          rotation: (isTrajectory || isDirectionalMeleeOrCone) ? aimAngleDeg : 0,
+          opacity: 1.0,
+          blendMode: matchedAsset.blendMode,
+          isPersistent: Boolean(matchedAsset.isPersistent),
+          loop: Boolean(matchedAsset.isPersistent),
+          attachedTokenId: isSelfTarget ? singleToken.id : undefined,
+          castTime: Date.now(),
+          durationMs: isTrajectory ? 2500 : 4000,
+          soundKey: matchedAsset.soundKey || 'sword-hit',
+          color: matchedAsset.color,
+          trajectory: isTrajectory ? {
+            startX: casterCenter.x,
+            startY: casterCenter.y,
+            endX: targetCenter.x,
+            endY: targetCenter.y,
+            speedPxSec: 1400,
+            burstOnImpact: true,
+            burstVideoUrl: matchedAsset.burstWebm || matchedAsset.webm,
+            burstSoundKey: matchedAsset.soundKey || 'sword-hit'
+          } : undefined,
+          ownerId: singleToken.id,
+          casterName: singleToken.name
+        };
+        setEffects(prev => [...prev, newEffect]);
+        if (matchedAsset.soundKey) {
+          soundCatalog.play(matchedAsset.soundKey);
+        } else {
+          soundCatalog.play('sword-hit');
+        }
+        if (socketRef.current?.connected) {
+          socketRef.current.emit('EFFECT_SPAWN', newEffect);
+        }
       }
     }
 
@@ -6483,6 +6630,12 @@ export default function App() {
       centerY = anchorToken.y + tokenRadius;
     }
 
+    if (isSpiritualWeaponAsset(asset)) {
+      const offsetX = anchorToken ? centerX + ((anchorToken.size || 1) * gridSize) / 2 + gridSize / 2 : centerX;
+      spawnDmSpiritualWeapon(asset, { x: offsetX, y: centerY }, anchorToken);
+      return;
+    }
+
     const newEffect: VttEffectInstance = {
       id: `eff_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
       name: asset.name,
@@ -6519,7 +6672,7 @@ export default function App() {
         ? `${asset.defaultSizeFt}ft ${asset.shape} locked onto ${anchorToken.name}.`
         : `${asset.defaultSizeFt}ft ${asset.shape} placed at map center.`
     });
-  }, [getMapDimensions, selectedTokenIds, tokens, gridSize]);
+  }, [getMapDimensions, selectedTokenIds, tokens, gridSize, isSpiritualWeaponAsset, spawnDmSpiritualWeapon]);
 
   const handleClearEffects = useCallback(() => {
     setEffects([]);
