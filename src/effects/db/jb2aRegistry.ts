@@ -1423,8 +1423,8 @@ export const JB2A_REGISTRY: Jb2aAssetDefinition[] = [
   },
   {
     "id": "ice_storm",
-    "name": "Ice Storm / Sleet Storm",
-    "label": "Freezing Sleet & Hail Blizzard",
+    "name": "Ice Storm",
+    "label": "Ice Storm (Pounding Hail from Above)",
     "level": 4,
     "school": "evocation",
     "paradigm": "point",
@@ -1433,11 +1433,10 @@ export const JB2A_REGISTRY: Jb2aAssetDefinition[] = [
     "color": "#38bdf8",
     "webm": "/jb2a/Library/3rd_Level/Sleet_Storm/SleetStorm_01_Blue_800x800.webm",
     "thumb": "/jb2a/Library/3rd_Level/Sleet_Storm/SleetStorm_01_Blue_Thumb.webp",
-    "loopWebm": "/jb2a/Library/3rd_Level/Sleet_Storm/SleetStorm_01_Blue_800x800.webm",
-    "isPersistent": true,
+    "isPersistent": false,
     "blendMode": "screen",
     "soundKey": "cold_blast",
-    "tags": ["ice storm", "sleet storm", "cold", "blizzard", "frost", "hail"]
+    "tags": ["ice storm", "cold", "blizzard", "frost", "hail"]
   },
   {
     "id": "black_tentacles",

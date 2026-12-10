@@ -652,6 +652,326 @@ const EffectVideoNode: React.FC<{
   );
 });
 
+function isIceStormHailEffect(effect: VttEffectInstance): boolean {
+  const key = (effect.assetKey || '').toLowerCase();
+  const name = (effect.name || '').toLowerCase();
+  return key === 'ice_storm' || name.includes('ice storm');
+}
+
+/**
+ * 60 FPS Canvas Ice Storm: rock-hard hailstones plunging steeply from high overhead
+ * into the 20-ft impact zone with icy shatter bursts, expanding frost shock-rings,
+ * flying ice splinters, and slanting sleet streaks.
+ */
+const IceStormHailEffect: React.FC<{
+  effect: VttEffectInstance;
+  posX: number;
+  posY: number;
+  diameter: number;
+  onComplete: (id: string) => void;
+}> = React.memo(({ effect, posX, posY, diameter, onComplete }) => {
+  const canvasRef = React.useRef<HTMLCanvasElement | null>(null);
+  const completedRef = React.useRef(false);
+
+  // Extra vertical headroom above the circle so hailstones visibly plunge from high overhead
+  const padTop = Math.round(diameter * 0.55);
+  const padSide = Math.round(diameter * 0.12);
+  const canvasW = Math.max(120, Math.round(diameter + padSide * 2));
+  const canvasH = Math.max(120, Math.round(diameter + padTop + padSide));
+  const centerX = canvasW / 2;
+  const centerY = padTop + diameter / 2;
+  const radius = diameter / 2;
+
+  React.useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const renderW = Math.min(canvasW, 960);
+    const scaleRatio = renderW / canvasW;
+    const renderH = Math.round(canvasH * scaleRatio);
+    canvas.width = Math.round(renderW * dpr);
+    canvas.height = Math.round(renderH * dpr);
+    ctx.setTransform(dpr * scaleRatio, 0, 0, dpr * scaleRatio, 0, 0);
+
+    interface Hailstone {
+      tx: number;
+      ty: number;
+      startX: number;
+      startY: number;
+      progress: number;
+      speed: number;
+      size: number;
+      delay: number;
+      impacted: boolean;
+      impactAge: number;
+      shards: Array<{ vx: number; vy: number; len: number; rot: number }>;
+    }
+
+    interface SleetStreak {
+      x: number;
+      y: number;
+      len: number;
+      speed: number;
+      alpha: number;
+    }
+
+    const spawnHailstone = (initialDelay = 0): Hailstone => {
+      // Uniform point inside the circular 20-ft zone
+      const a = Math.random() * Math.PI * 2;
+      const r = Math.sqrt(Math.random()) * (radius * 0.92);
+      const tx = centerX + Math.cos(a) * r;
+      const ty = centerY + Math.sin(a) * r;
+      // Plunge steeply from high above-right (wind-angled overhead hail)
+      const fallHeight = radius * (1.25 + Math.random() * 0.85);
+      const windSkew = fallHeight * (0.22 + Math.random() * 0.14);
+      const shardCount = 5 + Math.floor(Math.random() * 4);
+      const shards = Array.from({ length: shardCount }, () => {
+        const sa = Math.random() * Math.PI * 2;
+        const sp = 45 + Math.random() * 95;
+        return {
+          vx: Math.cos(sa) * sp,
+          vy: Math.sin(sa) * sp,
+          len: 4 + Math.random() * 7,
+          rot: sa
+        };
+      });
+      return {
+        tx,
+        ty,
+        startX: tx + windSkew,
+        startY: ty - fallHeight,
+        progress: 0,
+        speed: 2.3 + Math.random() * 1.4,
+        size: Math.max(4, radius * (0.028 + Math.random() * 0.026)),
+        delay: initialDelay,
+        impacted: false,
+        impactAge: 0,
+        shards
+      };
+    };
+
+    const hailstones: Hailstone[] = Array.from({ length: 42 }, (_, idx) =>
+      spawnHailstone((idx / 42) * 1.1 + Math.random() * 0.25)
+    );
+
+    const sleet: SleetStreak[] = Array.from({ length: 55 }, () => {
+      const a = Math.random() * Math.PI * 2;
+      const r = Math.sqrt(Math.random()) * radius * 0.98;
+      return {
+        x: centerX + Math.cos(a) * r,
+        y: centerY + Math.sin(a) * r - Math.random() * padTop,
+        len: 16 + Math.random() * 24,
+        speed: 480 + Math.random() * 340,
+        alpha: 0.25 + Math.random() * 0.4
+      };
+    });
+
+    const isLooping = Boolean(effect.isPersistent && effect.loop);
+    const totalDuration = 3.8; // seconds for instantaneous Ice Storm barrage
+    const startTime = performance.now();
+    let lastTime = startTime;
+    let rafId = 0;
+
+    const tick = (now: number) => {
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+      const elapsed = (now - startTime) / 1000;
+
+      if (!isLooping && elapsed >= totalDuration) {
+        if (!completedRef.current) {
+          completedRef.current = true;
+          onComplete(effect.id);
+        }
+        return;
+      }
+
+      // Envelope: quick ramp in (0.2s), full pounding storm, smooth frost fade out (last 0.7s)
+      const fadeIn = Math.min(1, elapsed / 0.22);
+      const fadeOut = isLooping ? 1 : Math.max(0, Math.min(1, (totalDuration - elapsed) / 0.7));
+      const masterAlpha = fadeIn * fadeOut;
+      const stormActive = isLooping || elapsed < totalDuration - 0.85;
+
+      ctx.clearRect(0, 0, canvasW, canvasH);
+
+      // 1. Subtle translucent frosted storm ground perimeter + icy mist
+      ctx.save();
+      const groundGrad = ctx.createRadialGradient(centerX, centerY, radius * 0.1, centerX, centerY, radius);
+      groundGrad.addColorStop(0, `rgba(186, 230, 253, ${0.14 * masterAlpha})`);
+      groundGrad.addColorStop(0.65, `rgba(56, 189, 248, ${0.16 * masterAlpha})`);
+      groundGrad.addColorStop(0.92, `rgba(14, 165, 233, ${0.24 * masterAlpha})`);
+      groundGrad.addColorStop(1, 'rgba(14, 165, 233, 0)');
+      ctx.fillStyle = groundGrad;
+      ctx.beginPath();
+      ctx.arc(centerX, centerY, radius, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Swirling icy edge ring
+      ctx.strokeStyle = `rgba(186, 230, 253, ${0.42 * masterAlpha})`;
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash([14, 10]);
+      ctx.lineDashOffset = -elapsed * 55;
+      ctx.beginPath();
+      ctx.arc(centerX, centerY, radius * 0.97, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+
+      // 2. Wind-driven diagonal sleet streaks falling into the zone
+      ctx.save();
+      ctx.lineCap = 'round';
+      for (const s of sleet) {
+        s.x -= s.speed * 0.28 * dt;
+        s.y += s.speed * dt;
+        const dx = s.x - centerX;
+        const dy = s.y - centerY;
+        if (s.y > centerY + radius || (dy > 0 && Math.hypot(dx, dy) > radius * 1.05)) {
+          if (stormActive) {
+            const a = Math.random() * Math.PI * 2;
+            const r = Math.sqrt(Math.random()) * radius * 0.95;
+            s.x = centerX + Math.cos(a) * r + padTop * 0.28;
+            s.y = centerY + Math.sin(a) * r - padTop * (0.4 + Math.random() * 0.6);
+          }
+        }
+        ctx.strokeStyle = `rgba(224, 242, 254, ${s.alpha * masterAlpha})`;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(s.x, s.y);
+        ctx.lineTo(s.x + s.len * 0.28, s.y - s.len);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // 3. Heavy plunging hailstones + ground shatter impacts
+      for (let i = 0; i < hailstones.length; i++) {
+        const h = hailstones[i];
+        if (h.delay > 0) {
+          h.delay -= dt;
+          continue;
+        }
+
+        if (!h.impacted) {
+          h.progress += h.speed * dt;
+          if (h.progress >= 1) {
+            h.progress = 1;
+            h.impacted = true;
+            h.impactAge = 0;
+          } else {
+            // Accelerating fall curve (gravity)
+            const t = h.progress * h.progress;
+            const x = h.startX + (h.tx - h.startX) * t;
+            const y = h.startY + (h.ty - h.startY) * t;
+
+            // Ground target shadow shrinking & darkening as hailstone nears impact
+            ctx.fillStyle = `rgba(15, 23, 42, ${0.32 * t * masterAlpha})`;
+            ctx.beginPath();
+            ctx.ellipse(h.tx, h.ty, h.size * (1.8 - t * 0.8), h.size * (1.0 - t * 0.4), 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Bright icy motion-blur trail from above
+            const tailT = Math.max(0, t - 0.22);
+            const tailX = h.startX + (h.tx - h.startX) * tailT;
+            const tailY = h.startY + (h.ty - h.startY) * tailT;
+            const trailGrad = ctx.createLinearGradient(tailX, tailY, x, y);
+            trailGrad.addColorStop(0, 'rgba(186, 230, 253, 0)');
+            trailGrad.addColorStop(0.6, `rgba(125, 211, 252, ${0.55 * masterAlpha})`);
+            trailGrad.addColorStop(1, `rgba(255, 255, 255, ${0.95 * masterAlpha})`);
+            ctx.strokeStyle = trailGrad;
+            ctx.lineWidth = h.size * 0.9;
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(tailX, tailY);
+            ctx.lineTo(x, y);
+            ctx.stroke();
+
+            // Jagged gleaming hailstone chunk
+            ctx.save();
+            ctx.translate(x, y);
+            ctx.fillStyle = `rgba(240, 249, 255, ${0.98 * masterAlpha})`;
+            ctx.strokeStyle = `rgba(56, 189, 248, ${0.9 * masterAlpha})`;
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.moveTo(0, -h.size * 1.15);
+            ctx.lineTo(h.size * 0.85, -h.size * 0.25);
+            ctx.lineTo(h.size * 0.6, h.size * 0.95);
+            ctx.lineTo(-h.size * 0.7, h.size * 0.75);
+            ctx.lineTo(-h.size * 0.9, -h.size * 0.35);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+            ctx.restore();
+          }
+        } else {
+          // Ground impact shatter burst + expanding frost shock-ring + flying ice splinters
+          h.impactAge += dt;
+          const impactDur = 0.42;
+          const u = h.impactAge / impactDur;
+          if (u >= 1) {
+            if (stormActive) {
+              hailstones[i] = spawnHailstone(Math.random() * 0.18);
+            }
+          } else {
+            const inv = 1 - u;
+            // Bright white-cyan flash on impact
+            if (u < 0.35) {
+              const flashA = (1 - u / 0.35) * 0.85 * masterAlpha;
+              const fg = ctx.createRadialGradient(h.tx, h.ty, 0, h.tx, h.ty, h.size * 3.4);
+              fg.addColorStop(0, `rgba(255, 255, 255, ${flashA})`);
+              fg.addColorStop(0.5, `rgba(125, 211, 252, ${flashA * 0.6})`);
+              fg.addColorStop(1, 'rgba(56, 189, 248, 0)');
+              ctx.fillStyle = fg;
+              ctx.beginPath();
+              ctx.arc(h.tx, h.ty, h.size * 3.4, 0, Math.PI * 2);
+              ctx.fill();
+            }
+
+            // Expanding icy shock-ring on the ground
+            ctx.strokeStyle = `rgba(186, 230, 253, ${0.75 * inv * masterAlpha})`;
+            ctx.lineWidth = Math.max(1, 2.6 * inv);
+            ctx.beginPath();
+            ctx.arc(h.tx, h.ty, h.size * (0.9 + u * 4.2), 0, Math.PI * 2);
+            ctx.stroke();
+
+            // Flying ice splinters
+            ctx.strokeStyle = `rgba(240, 249, 255, ${0.9 * inv * masterAlpha})`;
+            ctx.lineWidth = 2;
+            for (const sh of h.shards) {
+              const sx = h.tx + sh.vx * u * 0.45;
+              const sy = h.ty + sh.vy * u * 0.45 - Math.sin(u * Math.PI) * 14;
+              ctx.beginPath();
+              ctx.moveTo(sx, sy);
+              ctx.lineTo(sx + Math.cos(sh.rot) * sh.len * inv, sy + Math.sin(sh.rot) * sh.len * inv);
+              ctx.stroke();
+            }
+          }
+        }
+      }
+
+      rafId = requestAnimationFrame(tick);
+    };
+
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [effect.id, effect.isPersistent, effect.loop, canvasW, canvasH, centerX, centerY, radius, padTop, onComplete]);
+
+  return (
+    <canvas
+      ref={canvasRef}
+      style={{
+        position: 'absolute',
+        left: `${posX - centerX}px`,
+        top: `${posY - centerY}px`,
+        width: `${canvasW}px`,
+        height: `${canvasH}px`,
+        pointerEvents: 'none',
+        mixBlendMode: 'screen'
+      }}
+    />
+  );
+});
+
 function getAuraVisualMeta(nameOrKey?: string) {
   const n = (nameOrKey || '').toLowerCase();
 
@@ -1127,6 +1447,20 @@ export const DomEffectOverlay: React.FC<DomEffectOverlayProps> = React.memo(({
           if (isRapidGpuBlinkEffect(effect)) {
             return (
               <MistyStepGpuEffect
+                key={effect.id}
+                effect={effect}
+                posX={posX}
+                posY={posY}
+                diameter={pixelDiameter}
+                onComplete={handleEnded}
+              />
+            );
+          }
+
+          // 60 FPS Canvas Ice Storm: pounding hailstones plunging from above with icy impact bursts
+          if (isIceStormHailEffect(effect)) {
+            return (
+              <IceStormHailEffect
                 key={effect.id}
                 effect={effect}
                 posX={posX}
