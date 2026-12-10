@@ -2081,10 +2081,15 @@ export default function PlayerView() {
     const caster = tokensRef.current.find(t => t.id === claimedTokenIdRef.current) || null;
     const existingOrig: PolymorphOriginalSnapshot | undefined = (targetToken as any).polymorphOriginal;
     const baseName = existingOrig?.name || targetToken.name || 'Creature';
+    const resolvedOrigUrl =
+      targetToken.url ||
+      targetToken.avatarUrl ||
+      (targetToken.id === claimedTokenIdRef.current ? hudCharacterData?.avatarUrl : '') ||
+      getCharacterTokenUrl(baseName);
     const snapshot: PolymorphOriginalSnapshot = existingOrig || {
       name: baseName,
-      url: targetToken.url || targetToken.avatarUrl || '',
-      avatarUrl: targetToken.avatarUrl || targetToken.url || '',
+      url: resolvedOrigUrl,
+      avatarUrl: resolvedOrigUrl,
       size: targetToken.size || 1,
       hp: targetToken.hp ?? targetToken.currentHp ?? 20,
       maxHp: targetToken.maxHp ?? targetToken.hp ?? 20,
@@ -2205,10 +2210,16 @@ export default function PlayerView() {
     const orig: PolymorphOriginalSnapshot | undefined = (targetTok as any)?.polymorphOriginal;
     if (!targetTok || !orig) return;
 
+    const restoredUrl =
+      orig.url ||
+      orig.avatarUrl ||
+      (tokenId === claimedTokenIdRef.current ? hudCharacterData?.avatarUrl : '') ||
+      getCharacterTokenUrl(orig.name);
+
     const updates: any = {
       name: orig.name,
-      url: orig.url,
-      avatarUrl: orig.avatarUrl,
+      url: restoredUrl,
+      avatarUrl: restoredUrl,
       size: orig.size,
       hp: orig.hp,
       maxHp: orig.maxHp,
@@ -2216,16 +2227,16 @@ export default function PlayerView() {
       ac: orig.ac,
       speed: orig.speed,
       isFlying: Boolean(orig.isFlying),
-      customMonsterData: orig.customMonsterData !== undefined ? orig.customMonsterData : undefined,
+      customMonsterData: orig.customMonsterData !== undefined ? orig.customMonsterData : null,
       bubbles: (Array.isArray((targetTok as any).bubbles) ? (targetTok as any).bubbles : []).filter((b: any) => b?.id !== 'poly_badge'),
-      polymorphOriginal: undefined
+      polymorphOriginal: null
     };
 
     setTokens(prev => {
       const next = prev.map(t => {
         if (t.id !== tokenId) return t;
         const cleaned = { ...(t as any), ...updates };
-        if (orig.customMonsterData === undefined) delete cleaned.customMonsterData;
+        if (orig.customMonsterData === undefined || orig.customMonsterData === null) delete cleaned.customMonsterData;
         delete cleaned.polymorphOriginal;
         return cleaned as Token;
       });

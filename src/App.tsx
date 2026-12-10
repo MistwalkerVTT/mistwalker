@@ -4741,10 +4741,11 @@ export default function App() {
     const { targetToken, casterToken, asset } = polymorphPending;
     const existingOrig: PolymorphOriginalSnapshot | undefined = (targetToken as any).polymorphOriginal;
     const baseName = existingOrig?.name || targetToken.name || 'Creature';
+    const resolvedOrigUrl = targetToken.url || targetToken.avatarUrl || getCharacterTokenUrl(baseName);
     const snapshot: PolymorphOriginalSnapshot = existingOrig || {
       name: baseName,
-      url: targetToken.url || targetToken.avatarUrl || '',
-      avatarUrl: targetToken.avatarUrl || targetToken.url || '',
+      url: resolvedOrigUrl,
+      avatarUrl: resolvedOrigUrl,
       size: targetToken.size || 1,
       hp: targetToken.hp ?? targetToken.currentHp ?? 20,
       maxHp: targetToken.maxHp ?? targetToken.hp ?? 20,
@@ -4850,13 +4851,16 @@ export default function App() {
     const orig: PolymorphOriginalSnapshot | undefined = (targetTok as any)?.polymorphOriginal;
     if (!targetTok || !orig) return;
 
+    const restoredUrl = orig.url || orig.avatarUrl || getCharacterTokenUrl(orig.name);
+    const nextBubbles = (Array.isArray((targetTok as any).bubbles) ? (targetTok as any).bubbles : []).filter((b: any) => b?.id !== 'poly_badge');
+
     setTokens(prev => {
       const next = prev.map(t => {
         if (t.id !== tokenId) return t;
         const cleaned = { ...(t as any) };
         cleaned.name = orig.name;
-        cleaned.url = orig.url;
-        cleaned.avatarUrl = orig.avatarUrl;
+        cleaned.url = restoredUrl;
+        cleaned.avatarUrl = restoredUrl;
         cleaned.size = orig.size;
         cleaned.hp = orig.hp;
         cleaned.maxHp = orig.maxHp;
@@ -4864,12 +4868,12 @@ export default function App() {
         cleaned.ac = orig.ac;
         cleaned.speed = orig.speed;
         cleaned.isFlying = Boolean(orig.isFlying);
-        if (orig.customMonsterData !== undefined) {
+        if (orig.customMonsterData !== undefined && orig.customMonsterData !== null) {
           cleaned.customMonsterData = orig.customMonsterData;
         } else {
           delete cleaned.customMonsterData;
         }
-        cleaned.bubbles = (Array.isArray(cleaned.bubbles) ? cleaned.bubbles : []).filter((b: any) => b?.id !== 'poly_badge');
+        cleaned.bubbles = nextBubbles;
         delete cleaned.polymorphOriginal;
         return cleaned as Token;
       });
@@ -4879,6 +4883,24 @@ export default function App() {
         mapsDataRef.current[curSlot].tokens = next;
       }
       if (socketRef.current?.connected && (curSlot === liveMapIdRef.current)) {
+        socketRef.current.emit('UPDATE_TOKEN', {
+          id: tokenId,
+          updates: {
+            name: orig.name,
+            url: restoredUrl,
+            avatarUrl: restoredUrl,
+            size: orig.size,
+            hp: orig.hp,
+            maxHp: orig.maxHp,
+            currentHp: orig.currentHp,
+            ac: orig.ac,
+            speed: orig.speed,
+            isFlying: Boolean(orig.isFlying),
+            customMonsterData: orig.customMonsterData ?? null,
+            bubbles: nextBubbles,
+            polymorphOriginal: null
+          }
+        });
         socketRef.current.emit('SYNC_TOKENS', next);
       }
       return next;
