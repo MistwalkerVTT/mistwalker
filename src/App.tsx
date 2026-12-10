@@ -3059,7 +3059,11 @@ export default function App() {
       }
       if (activeMapIdRef.current === liveSlot) {
         isRemoteTokenUpdateRef.current = true;
-        setTokens(prev => prev.some(t => t.id === repaired.id) ? prev : [...prev, repaired as Token]);
+        setTokens(prev => {
+          const next = prev.some(t => t.id === repaired.id) ? prev : [...prev, repaired as Token];
+          tokensRef.current = next;
+          return next;
+        });
       }
     });
 
@@ -3071,7 +3075,11 @@ export default function App() {
         }
         if (activeMapIdRef.current === liveSlot) {
           isRemoteTokenUpdateRef.current = true;
-          setTokens(prev => prev.filter(t => t.id !== data.id));
+          setTokens(prev => {
+            const next = prev.filter(t => t.id !== data.id);
+            tokensRef.current = next;
+            return next;
+          });
         }
       }
     });

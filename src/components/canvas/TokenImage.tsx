@@ -453,7 +453,7 @@ export const TokenImage = React.memo(({
       <Circle
         x={radius}
         y={radius}
-        radius={Math.max(radius + 4, 24)}
+        radius={isSpiritualWeapon ? Math.max(radius * 1.45, 36) : Math.max(radius + 4, 24)}
         fill="rgba(0,0,0,0.001)"
         perfectDrawEnabled={false}
       />

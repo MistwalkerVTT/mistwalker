@@ -170,24 +170,26 @@ export const PlayerHeroDock: React.FC<PlayerHeroDockProps> = React.memo(({
 
   // Prompt the player when they first sign on with a character to ask if they'd like to turn Auto Roll ON,
   // and highlight where the Auto Roll toggle switch lives in the HUD header.
+  const polymorphOriginal = (claimedToken as any)?.polymorphOriginal;
   const activeHeroPromptKey = useMemo(
     () =>
       normalizePlayerAutoRollKey(
-        characterData?.name || claimedToken?.name,
+        polymorphOriginal?.name || characterData?.name || claimedToken?.name,
         characterData?.ddbCharacterId,
         characterData?.id || claimedToken?.id
       ),
-    [characterData?.name, characterData?.ddbCharacterId, characterData?.id, claimedToken?.name, claimedToken?.id]
+    [polymorphOriginal?.name, characterData?.name, characterData?.ddbCharacterId, characterData?.id, claimedToken?.name, claimedToken?.id]
   );
 
   useEffect(() => {
     if (!onToggleAutoRollDice) return;
+    if (polymorphOriginal) return; // Never re-prompt onboarding when temporarily polymorphed
     if (!activeHeroPromptKey || activeHeroPromptKey === 'default') return;
     const promptedMap = loadPlayerAutoRollPromptedMap();
     if (!promptedMap[activeHeroPromptKey]) {
       setShowAutoRollOnboardingPrompt(true);
     }
-  }, [activeHeroPromptKey, onToggleAutoRollDice]);
+  }, [activeHeroPromptKey, onToggleAutoRollDice, polymorphOriginal]);
 
   const handleChooseAutoRollOnboarding = (enableAutoRoll: boolean) => {
     markPlayerAutoRollPrompted(activeHeroPromptKey);
