@@ -29,7 +29,9 @@ export const CHARACTER_TOKEN_IMAGES: Record<string, string> = {
   'rumble': '/assets/tokens/osmorton/rum_polar_bear.jpg',
   'persephone': '/assets/tokens/osmorton/persephone_marigold_dawnblossom.jpg',
   'persephone marigold dawnblossom': '/assets/tokens/osmorton/persephone_marigold_dawnblossom.jpg',
-  'dawnblossom': '/assets/tokens/osmorton/persephone_marigold_dawnblossom.jpg'
+  'dawnblossom': '/assets/tokens/osmorton/persephone_marigold_dawnblossom.jpg',
+  'gadgmoid': '/assets/tokens/osmorton/detective_gadgmoid.jpg',
+  'detective gadgmoid': '/assets/tokens/osmorton/detective_gadgmoid.jpg'
 };
 
 export function getCharacterTokenUrl(name: string, customAvatarUrl?: string): string {

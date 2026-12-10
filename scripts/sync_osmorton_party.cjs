@@ -56,6 +56,22 @@ const PENDING_PARTY_MEMBERS = [
     visionRadius: 60,
     playerName: 'Player',
   },
+  {
+    placeholderId: 'char_osmorton_gadgmoid',
+    tokenKey: 'gadgmoid',
+    name: 'Detective Gadgmoid',
+    matchKeywords: ['gadgmoid'],
+    avatarUrl: '/assets/tokens/osmorton/detective_gadgmoid.jpg',
+    preferCustomAvatar: true,
+    race: 'Plasmoid',
+    classLevel: 'Level 8 (Pending D&D Beyond Sync)',
+    hp: 55,
+    maxHp: 55,
+    ac: 15,
+    speed: '30 ft.',
+    visionRadius: 60,
+    playerName: 'Player',
+  },
 ];
 
 const PARTY_SLOTS = [
