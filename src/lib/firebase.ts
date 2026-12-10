@@ -237,6 +237,7 @@ export interface SceneToken {
   isFlying?: boolean;
   haloActive?: boolean;
   spiritualWeapon?: any;
+  polymorphOriginal?: any;
   allyId?: string;
   speed?: number;
   monsterId?: string;
@@ -287,6 +288,7 @@ export function serializeTokenForScene(t: any): SceneToken {
   if (typeof t.isFlying === 'boolean') tok.isFlying = t.isFlying;
   if (typeof t.haloActive === 'boolean') tok.haloActive = t.haloActive;
   if (t.spiritualWeapon) tok.spiritualWeapon = t.spiritualWeapon;
+  if (t.polymorphOriginal) tok.polymorphOriginal = t.polymorphOriginal;
   if (t.allyId) tok.allyId = t.allyId;
   if (typeof t.speed === 'number') tok.speed = t.speed;
   if (t.monsterId) tok.monsterId = t.monsterId;

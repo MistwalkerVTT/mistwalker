@@ -54,6 +54,8 @@ import { AnimatedMapOverlay, AnimatedFeaturesKonvaImage } from './components/Ani
 import { WebGLMapShaderKonvaImage } from './components/WebGLMapShaderKonvaImage';
 import { MapShaderStudioPanel } from './components/MapShaderStudioPanel';
 import { OsmortonDmTutorialModal } from './components/OsmortonDmTutorialModal';
+import { PolymorphPickerModal } from './components/PolymorphPickerModal';
+import type { PolymorphForm, PolymorphOriginalSnapshot } from './data/polymorphForms';
 import { getMapShaderPreset, isCoastalKeepSceneTitle, type MapShaderPreset } from './data/mapShaderPresets';
 import { DiceTableOverlay } from './components/DiceTableOverlay';
 import { DdbDiceRollEvent } from './types/dice';
@@ -4716,6 +4718,167 @@ export default function App() {
     return asset.id === 'spiritual_weapon' || (asset.name || '').toLowerCase().includes('spiritual weapon');
   }, []);
 
+  const isPolymorphAsset = useCallback((asset?: { id?: string; name?: string } | null) => {
+    if (!asset) return false;
+    return asset.id === 'polymorph' || (asset.name || '').toLowerCase().includes('polymorph');
+  }, []);
+
+  const [polymorphPending, setPolymorphPending] = useState<{
+    targetToken: Token;
+    casterToken?: Token | null;
+    asset: Jb2aAssetDefinition;
+  } | null>(null);
+
+  const applyDmPolymorph = useCallback((form: PolymorphForm) => {
+    if (!polymorphPending) return;
+    const { targetToken, casterToken, asset } = polymorphPending;
+    const existingOrig: PolymorphOriginalSnapshot | undefined = (targetToken as any).polymorphOriginal;
+    const baseName = existingOrig?.name || targetToken.name || 'Creature';
+    const snapshot: PolymorphOriginalSnapshot = existingOrig || {
+      name: baseName,
+      url: targetToken.url || targetToken.avatarUrl || '',
+      avatarUrl: targetToken.avatarUrl || targetToken.url || '',
+      size: targetToken.size || 1,
+      hp: targetToken.hp ?? targetToken.currentHp ?? 20,
+      maxHp: targetToken.maxHp ?? targetToken.hp ?? 20,
+      currentHp: targetToken.currentHp ?? targetToken.hp ?? 20,
+      ac: targetToken.ac ?? 12,
+      speed: targetToken.speed ?? 30,
+      isFlying: Boolean(targetToken.isFlying),
+      polymorphFormId: form.id,
+      polymorphFormName: form.name,
+      casterName: casterToken?.name || 'DM'
+    };
+    const updatedSnapshot: PolymorphOriginalSnapshot = {
+      ...snapshot,
+      polymorphFormId: form.id,
+      polymorphFormName: form.name
+    };
+
+    const existingBubbles = Array.isArray((targetToken as any).bubbles) ? (targetToken as any).bubbles : [];
+    const nextBubbles = [
+      ...existingBubbles.filter((b: any) => b?.id !== 'poly_badge'),
+      {
+        id: 'poly_badge',
+        label: `Polymorphed (${form.name})`,
+        subLabel: 'POLY',
+        icon: '✨',
+        color: '#e879f9',
+        style: 'glow',
+        description: `Polymorphed into ${form.name} (CR ${form.cr}, ${form.hp} HP, AC ${form.ac}, ${form.speedLabel}). ${form.attacksSummary}`
+      }
+    ];
+
+    setTokens(prev => {
+      const next = prev.map(t => {
+        if (t.id !== targetToken.id) return t;
+        return {
+          ...t,
+          name: `${baseName} (${form.name})`,
+          url: form.avatarUrl,
+          avatarUrl: form.avatarUrl,
+          size: form.tokenSize,
+          hp: form.hp,
+          maxHp: form.hp,
+          currentHp: form.hp,
+          ac: form.ac,
+          speed: form.speed,
+          isFlying: Boolean(form.isFlying),
+          bubbles: nextBubbles,
+          polymorphOriginal: updatedSnapshot
+        } as Token;
+      });
+      tokensRef.current = next;
+      const curSlot = activeMapIdRef.current;
+      if (mapsDataRef.current[curSlot]) {
+        mapsDataRef.current[curSlot].tokens = next;
+      }
+      if (socketRef.current?.connected && (curSlot === liveMapIdRef.current)) {
+        socketRef.current.emit('SYNC_TOKENS', next);
+      }
+      return next;
+    });
+
+    const tRad = (form.tokenSize * gridSize) / 2;
+    const polyEffect: VttEffectInstance = {
+      id: `eff_polymorph_${Date.now()}`,
+      name: `Polymorph (${form.name})`,
+      label: `Polymorph: ${form.name}`,
+      assetKey: asset.id || 'polymorph',
+      videoUrl: asset.webm,
+      thumbUrl: asset.thumb,
+      paradigm: 'aura',
+      x: (targetToken.x ?? 0) + tRad,
+      y: (targetToken.y ?? 0) + tRad,
+      sizeFt: Math.max(10, form.tokenSize * 5 + 5),
+      rotation: 0,
+      opacity: 1.0,
+      blendMode: asset.blendMode || 'screen',
+      isPersistent: false,
+      loop: false,
+      attachedTokenId: targetToken.id,
+      ownerId: casterToken?.id || 'dm',
+      casterName: casterToken?.name || 'DM',
+      castTime: Date.now(),
+      durationMs: 3200,
+      soundKey: asset.soundKey || 'fey_shimmer',
+      color: '#e879f9'
+    };
+    setEffects(prev => [...prev, polyEffect]);
+    soundCatalog.play((asset.soundKey || 'fey_shimmer') as any);
+    if (socketRef.current?.connected) {
+      socketRef.current.emit('EFFECT_SPAWN', polyEffect);
+    }
+
+    toast.success(`Polymorphed ${baseName} into a ${form.name}!`, {
+      description: `CR ${form.cr} • ${form.hp} HP • AC ${form.ac} • ${form.sizeLabel} (${form.tokenSize}×${form.tokenSize}). Cast Polymorph again on them to revert.`
+    });
+    setPolymorphPending(null);
+  }, [polymorphPending, gridSize]);
+
+  const revertDmPolymorph = useCallback(() => {
+    if (!polymorphPending) return;
+    const { targetToken, asset } = polymorphPending;
+    const orig: PolymorphOriginalSnapshot | undefined = (targetToken as any).polymorphOriginal;
+    if (!orig) {
+      setPolymorphPending(null);
+      return;
+    }
+
+    setTokens(prev => {
+      const next = prev.map(t => {
+        if (t.id !== targetToken.id) return t;
+        const cleaned = { ...(t as any) };
+        cleaned.name = orig.name;
+        cleaned.url = orig.url;
+        cleaned.avatarUrl = orig.avatarUrl;
+        cleaned.size = orig.size;
+        cleaned.hp = orig.hp;
+        cleaned.maxHp = orig.maxHp;
+        cleaned.currentHp = orig.currentHp;
+        cleaned.ac = orig.ac;
+        cleaned.speed = orig.speed;
+        cleaned.isFlying = Boolean(orig.isFlying);
+        cleaned.bubbles = (Array.isArray(cleaned.bubbles) ? cleaned.bubbles : []).filter((b: any) => b?.id !== 'poly_badge');
+        delete cleaned.polymorphOriginal;
+        return cleaned as Token;
+      });
+      tokensRef.current = next;
+      const curSlot = activeMapIdRef.current;
+      if (mapsDataRef.current[curSlot]) {
+        mapsDataRef.current[curSlot].tokens = next;
+      }
+      if (socketRef.current?.connected && (curSlot === liveMapIdRef.current)) {
+        socketRef.current.emit('SYNC_TOKENS', next);
+      }
+      return next;
+    });
+
+    soundCatalog.play((asset.soundKey || 'fey_shimmer') as any);
+    toast.success(`${orig.name} reverted to their original form!`);
+    setPolymorphPending(null);
+  }, [polymorphPending]);
+
   // Spawn a selectable, moveable Spiritual Weapon token with its looping JB2A VFX locked onto it
   const spawnDmSpiritualWeapon = useCallback((
     asset: Jb2aAssetDefinition,
@@ -5136,6 +5299,24 @@ export default function App() {
       setActiveEquippedAsset(null);
       setTool('pan');
       return;
+    }
+
+    // Polymorph: open beast form picker for the targeted (or selected) creature
+    if (isPolymorphAsset(activeEquippedAsset)) {
+      const polyTarget = targetCreatureToken || hitToken || selectedToken;
+      if (polyTarget) {
+        setPolymorphPending({
+          targetToken: polyTarget,
+          casterToken: selectedToken,
+          asset: activeEquippedAsset
+        });
+        setActiveDmMonsterAction(null);
+        setAimOrigin(null);
+        setAimCurrent(null);
+        setActiveEquippedAsset(null);
+        setTool('pan');
+        return;
+      }
     }
 
     const newEffect: VttEffectInstance = {
@@ -5953,6 +6134,15 @@ export default function App() {
     const aimAngleDeg = Math.atan2(targetCenter.y - casterCenter.y, targetCenter.x - casterCenter.x) * (180 / Math.PI);
 
     if (matchedAsset && !skipVisualEffect) {
+      if (isPolymorphAsset(matchedAsset)) {
+        setPolymorphPending({
+          targetToken,
+          casterToken: singleToken,
+          asset: matchedAsset
+        });
+        setActiveDmMonsterAction(null);
+        return;
+      }
       if (isSpiritualWeaponAsset(matchedAsset)) {
         spawnDmSpiritualWeapon(matchedAsset, targetCenter, singleToken, action);
       } else {
@@ -6633,6 +6823,15 @@ export default function App() {
     if (isSpiritualWeaponAsset(asset)) {
       const offsetX = anchorToken ? centerX + ((anchorToken.size || 1) * gridSize) / 2 + gridSize / 2 : centerX;
       spawnDmSpiritualWeapon(asset, { x: offsetX, y: centerY }, anchorToken);
+      return;
+    }
+
+    if (isPolymorphAsset(asset) && anchorToken) {
+      setPolymorphPending({
+        targetToken: anchorToken,
+        casterToken: anchorToken,
+        asset
+      });
       return;
     }
 
@@ -12361,6 +12560,23 @@ export default function App() {
                     }
                   }}
                 />
+
+                {polymorphPending && (
+                  <PolymorphPickerModal
+                    isOpen={Boolean(polymorphPending)}
+                    onClose={() => setPolymorphPending(null)}
+                    targetName={(polymorphPending.targetToken as any)?.polymorphOriginal?.name || polymorphPending.targetToken.name || 'Creature'}
+                    targetIsEnemy={Boolean(
+                      isMonsterToken(polymorphPending.targetToken) ||
+                      polymorphPending.targetToken.isMonster ||
+                      polymorphPending.targetToken.category === 'monster'
+                    )}
+                    isAlreadyPolymorphed={Boolean((polymorphPending.targetToken as any)?.polymorphOriginal)}
+                    currentFormName={(polymorphPending.targetToken as any)?.polymorphOriginal?.polymorphFormName}
+                    onSelectForm={applyDmPolymorph}
+                    onRevertForm={revertDmPolymorph}
+                  />
+                )}
 
                 <MapShaderStudioPanel
                   isOpen={showMapShaderStudio}

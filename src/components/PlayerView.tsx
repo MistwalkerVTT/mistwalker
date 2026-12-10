@@ -181,6 +181,8 @@ const PlayerStationModal = React.lazy(() => import('./PlayerStationModal').then(
 const PlayerCharacterSelectModal = React.lazy(() => import('./PlayerCharacterSelectModal').then(m => ({ default: m.PlayerCharacterSelectModal })));
 const PlayerDdbPrivacyModal = React.lazy(() => import('./PlayerDdbPrivacyModal').then(m => ({ default: m.PlayerDdbPrivacyModal })));
 const WildShapeModal = React.lazy(() => import('./WildShapeModal').then(m => ({ default: m.WildShapeModal })));
+const PolymorphPickerModal = React.lazy(() => import('./PolymorphPickerModal').then(m => ({ default: m.PolymorphPickerModal })));
+import type { PolymorphForm, PolymorphOriginalSnapshot } from '../data/polymorphForms';
 const PlayerArenaMode = React.lazy(() => import('./PlayerArenaMode').then(m => ({ default: m.PlayerArenaMode })));
 const PlayerCampaignSelectModal = React.lazy(() => import('./PlayerCampaignSelectModal').then(m => ({ default: m.PlayerCampaignSelectModal })));
 const ForgeBeyondApp = React.lazy(() => import('../forgebeyond/App').then(m => ({ default: m.App })));
@@ -2067,6 +2069,171 @@ export default function PlayerView() {
   const [showCharacterSelectModal, setShowCharacterSelectModal] = useState<boolean>(false);
   const [isCurrentCharacterPrivate, setIsCurrentCharacterPrivate] = useState<boolean>(false);
   const [showWildShapeModal, setShowWildShapeModal] = useState<boolean>(false);
+  const [polymorphPending, setPolymorphPending] = useState<{
+    targetToken: Token;
+    asset: Jb2aAssetDefinition;
+    action?: any;
+  } | null>(null);
+
+  const applyPlayerPolymorph = useCallback((form: PolymorphForm) => {
+    if (!polymorphPending) return;
+    const { targetToken, asset, action } = polymorphPending;
+    const caster = tokensRef.current.find(t => t.id === claimedTokenIdRef.current) || null;
+    const existingOrig: PolymorphOriginalSnapshot | undefined = (targetToken as any).polymorphOriginal;
+    const baseName = existingOrig?.name || targetToken.name || 'Creature';
+    const snapshot: PolymorphOriginalSnapshot = existingOrig || {
+      name: baseName,
+      url: targetToken.url || targetToken.avatarUrl || '',
+      avatarUrl: targetToken.avatarUrl || targetToken.url || '',
+      size: targetToken.size || 1,
+      hp: targetToken.hp ?? targetToken.currentHp ?? 20,
+      maxHp: targetToken.maxHp ?? targetToken.hp ?? 20,
+      currentHp: targetToken.currentHp ?? targetToken.hp ?? 20,
+      ac: targetToken.ac ?? 12,
+      speed: targetToken.speed ?? 30,
+      isFlying: Boolean(targetToken.isFlying),
+      polymorphFormId: form.id,
+      polymorphFormName: form.name,
+      casterName: caster?.name || 'Caster'
+    };
+    const updatedSnapshot: PolymorphOriginalSnapshot = {
+      ...snapshot,
+      polymorphFormId: form.id,
+      polymorphFormName: form.name
+    };
+
+    const existingBubbles = Array.isArray((targetToken as any).bubbles) ? (targetToken as any).bubbles : [];
+    const nextBubbles = [
+      ...existingBubbles.filter((b: any) => b?.id !== 'poly_badge'),
+      {
+        id: 'poly_badge',
+        label: `Polymorphed (${form.name})`,
+        subLabel: 'POLY',
+        icon: '✨',
+        color: '#e879f9',
+        style: 'glow',
+        description: `Polymorphed into ${form.name} (CR ${form.cr}, ${form.hp} HP, AC ${form.ac}, ${form.speedLabel}). ${form.attacksSummary}`
+      }
+    ];
+
+    const updates: any = {
+      name: `${baseName} (${form.name})`,
+      url: form.avatarUrl,
+      avatarUrl: form.avatarUrl,
+      size: form.tokenSize,
+      hp: form.hp,
+      maxHp: form.hp,
+      currentHp: form.hp,
+      ac: form.ac,
+      speed: form.speed,
+      isFlying: Boolean(form.isFlying),
+      bubbles: nextBubbles,
+      polymorphOriginal: updatedSnapshot
+    };
+
+    setTokens(prev => {
+      const next = prev.map(t => t.id === targetToken.id ? ({ ...t, ...updates } as Token) : t);
+      tokensRef.current = next;
+      return next;
+    });
+    if (socketRef.current?.connected) {
+      socketRef.current.emit('UPDATE_TOKEN', { id: targetToken.id, updates });
+    }
+
+    const tRad = (form.tokenSize * gridSize) / 2;
+    const polyEffect: VttEffectInstance = {
+      id: `eff_polymorph_${Date.now()}`,
+      name: `Polymorph (${form.name})`,
+      label: `Polymorph: ${form.name}`,
+      assetKey: asset.id || 'polymorph',
+      videoUrl: asset.webm,
+      thumbUrl: asset.thumb,
+      paradigm: 'aura',
+      x: (targetToken.x ?? 0) + tRad,
+      y: (targetToken.y ?? 0) + tRad,
+      sizeFt: Math.max(10, form.tokenSize * 5 + 5),
+      rotation: 0,
+      opacity: 1.0,
+      blendMode: asset.blendMode || 'screen',
+      isPersistent: false,
+      loop: false,
+      attachedTokenId: targetToken.id,
+      ownerId: caster?.id,
+      casterName: caster?.name || 'Hero',
+      castTime: Date.now(),
+      durationMs: 3200,
+      soundKey: asset.soundKey || 'fey_shimmer',
+      color: '#e879f9'
+    } as VttEffectInstance;
+    setEffects(prev => [...prev, polyEffect]);
+    soundCatalog.play((asset.soundKey || 'fey_shimmer') as any);
+    if (socketRef.current?.connected) {
+      socketRef.current.emit('EFFECT_SPAWN', polyEffect);
+    }
+
+    const slotLevel = action?.spellSlotRequired ?? action?.level ?? 4;
+    if (slotLevel >= 1 && caster) {
+      setHudCharacterData(prev => {
+        if (!prev?.spellSlots?.[slotLevel]) return prev;
+        const cur = prev.spellSlots[slotLevel];
+        const nextAvail = Math.max(0, cur.available - 1);
+        const charKey = String(prev.ddbCharacterId || prev.id || caster.id || prev.name);
+        manualSpellSlotsRef.current[charKey] = {
+          ...(manualSpellSlotsRef.current[charKey] || {}),
+          [slotLevel]: { available: nextAvail, total: cur.total }
+        };
+        return {
+          ...prev,
+          spellSlots: {
+            ...prev.spellSlots,
+            [slotLevel]: { ...cur, available: nextAvail }
+          }
+        };
+      });
+    }
+
+    toast.success(`Polymorphed ${baseName} into a ${form.name}!`, {
+      description: `CR ${form.cr} • ${form.hp} HP • AC ${form.ac} • ${form.sizeLabel} (${form.tokenSize}×${form.tokenSize}).`
+    });
+    setPolymorphPending(null);
+  }, [polymorphPending, gridSize]);
+
+  const revertPlayerPolymorph = useCallback(() => {
+    if (!polymorphPending) return;
+    const { targetToken, asset } = polymorphPending;
+    const orig: PolymorphOriginalSnapshot | undefined = (targetToken as any).polymorphOriginal;
+    if (!orig) {
+      setPolymorphPending(null);
+      return;
+    }
+
+    const updates: any = {
+      name: orig.name,
+      url: orig.url,
+      avatarUrl: orig.avatarUrl,
+      size: orig.size,
+      hp: orig.hp,
+      maxHp: orig.maxHp,
+      currentHp: orig.currentHp,
+      ac: orig.ac,
+      speed: orig.speed,
+      isFlying: Boolean(orig.isFlying),
+      bubbles: (Array.isArray((targetToken as any).bubbles) ? (targetToken as any).bubbles : []).filter((b: any) => b?.id !== 'poly_badge'),
+      polymorphOriginal: undefined
+    };
+
+    setTokens(prev => {
+      const next = prev.map(t => t.id === targetToken.id ? ({ ...t, ...updates } as Token) : t);
+      tokensRef.current = next;
+      return next;
+    });
+    if (socketRef.current?.connected) {
+      socketRef.current.emit('UPDATE_TOKEN', { id: targetToken.id, updates });
+    }
+    soundCatalog.play((asset.soundKey || 'fey_shimmer') as any);
+    toast.success(`${orig.name} reverted to their original form!`);
+    setPolymorphPending(null);
+  }, [polymorphPending]);
   const [activeWildShape, setActiveWildShape] = useState<ActiveWildShapeState | null>(null);
   const activeWildShapeRef = useRef<ActiveWildShapeState | null>(null);
   useEffect(() => {
@@ -4591,6 +4758,30 @@ export default function PlayerView() {
                          (Boolean(activeEquippedAsset.projectileWebm) && dist > 25);
     const isPointAoe = activeEquippedAsset.paradigm === 'point' || activeEquippedAsset.paradigm === 'aura';
 
+    // Polymorph: open beast form picker for the targeted creature (or caster if cast on self)
+    const isPolymorphCast = activeEquippedAsset.id === 'polymorph' ||
+      activeEquippedAsset.name.toLowerCase().includes('polymorph');
+    if (isPolymorphCast) {
+      const polyTarget = tokensRef.current.find(t => {
+        const tRad = ((t.size || 1) * gridSize) / 2;
+        const tcX = (t.x ?? 0) + tRad;
+        const tcY = (t.y ?? 0) + tRad;
+        return Math.hypot(target.x - tcX, target.y - tcY) <= tRad + 20;
+      }) || claimedToken;
+      if (polyTarget) {
+        setPolymorphPending({
+          targetToken: polyTarget,
+          asset: activeEquippedAsset,
+          action: activeTargetingAction
+        });
+        setAimOrigin(null);
+        setAimCurrent(null);
+        setActiveEquippedAsset(null);
+        setActiveTargetingAction(null);
+        return;
+      }
+    }
+
     // Spiritual Weapon: the first cast manifests a movable spectral weapon token where it is placed
     const isSpiritualWeaponCast = activeEquippedAsset.id === 'spiritual_weapon' ||
       activeEquippedAsset.name.toLowerCase().includes('spiritual weapon');
@@ -6968,6 +7159,31 @@ export default function PlayerView() {
       action.name.toLowerCase().includes('misty step') ||
       action.name.toLowerCase().includes('dimension door')
     );
+    const isPolymorphTargetCast = Boolean(
+      activeEquippedAsset?.id === 'polymorph' ||
+      action.name.toLowerCase().includes('polymorph')
+    );
+    if (isPolymorphTargetCast) {
+      setPolymorphPending({
+        targetToken,
+        asset: activeEquippedAsset || findJb2aAsset('polymorph') || ({
+          id: 'polymorph',
+          name: 'Polymorph',
+          label: 'Polymorph',
+          webm: '/jb2a/Library/2nd_Level/Misty_Step/MistyStep_01_Regular_Blue_400x400.webm',
+          thumb: '/jb2a/Library/2nd_Level/Misty_Step/MistyStep_01_Regular_Blue_400x400.webm',
+          paradigm: 'aura',
+          defaultSizeFt: 10,
+          blendMode: 'screen',
+          soundKey: 'fey_shimmer'
+        } as any),
+        action
+      });
+      setActiveTargetingAction(null);
+      setActiveEquippedAsset(null);
+      return;
+    }
+
     const isSpiritualWeaponCast = Boolean(
       (activeEquippedAsset?.id === 'spiritual_weapon' || action.name.toLowerCase().includes('spiritual weapon')) &&
       !action.name.toLowerCase().includes('holy weapon') &&
@@ -11376,6 +11592,25 @@ export default function PlayerView() {
       {/* ========================================================= */}
       {/* Druid Wild Shape Modal (Circle of the Moon)               */}
       {/* ========================================================= */}
+      {polymorphPending && (
+        <React.Suspense fallback={null}>
+          <PolymorphPickerModal
+            isOpen={Boolean(polymorphPending)}
+            onClose={() => setPolymorphPending(null)}
+            targetName={(polymorphPending.targetToken as any)?.polymorphOriginal?.name || polymorphPending.targetToken.name || 'Creature'}
+            targetIsEnemy={Boolean(
+              isMonsterToken(polymorphPending.targetToken) ||
+              polymorphPending.targetToken.isMonster ||
+              polymorphPending.targetToken.category === 'monster'
+            )}
+            isAlreadyPolymorphed={Boolean((polymorphPending.targetToken as any)?.polymorphOriginal)}
+            currentFormName={(polymorphPending.targetToken as any)?.polymorphOriginal?.polymorphFormName}
+            onSelectForm={applyPlayerPolymorph}
+            onRevertForm={revertPlayerPolymorph}
+          />
+        </React.Suspense>
+      )}
+
       {showWildShapeModal && (() => {
         const isRum =
           isRumDruidCharacter(activeWildShape?.originalName) ||
