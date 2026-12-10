@@ -126,6 +126,16 @@ export const PlayerCampaignSelectModal: React.FC<PlayerCampaignSelectModalProps>
     const groups = groupCharactersByCampaign(allKnownCharacters);
     const options: CampaignSummaryOption[] = [];
 
+    const osmGroup = groups.find((g) => g.campaignId === '8290280');
+    options.push({
+      id: '8290280',
+      title: 'Osmorton',
+      isPrimary: true,
+      characterCount: osmGroup ? osmGroup.characters.length : 6,
+      previewHeroNames: ['Rum', 'Bracken', 'Persephone', 'Gadgmoid', 'IPax', 'Wulken'],
+      description: 'Active Osmorton party featuring Rum ("Rumble"), Bracken Merryweather, Persephone, Detective Gadgmoid, IPax, and Wulken Haverstaad.'
+    });
+
     const gvGroup = groups.find((g) => g.campaignId === '6738033');
     options.push({
       id: '6738033',
@@ -147,7 +157,7 @@ export const PlayerCampaignSelectModal: React.FC<PlayerCampaignSelectModalProps>
     });
 
     for (const group of groups) {
-      if (group.campaignId === '6738033' || group.campaignId === '3290944' || group.campaignId === 'custom') {
+      if (group.campaignId === '8290280' || group.campaignId === '6738033' || group.campaignId === '3290944' || group.campaignId === 'custom') {
         continue;
       }
       options.push({

@@ -1536,8 +1536,8 @@ export const PlayerArenaMode: React.FC<PlayerArenaModeProps> = ({
       }
     });
     return merged.sort((a, b) => {
-      const isPrimaryA = a.ddbCampaignId === '6738033' || a.ddbCampaignId === '3290944';
-      const isPrimaryB = b.ddbCampaignId === '6738033' || b.ddbCampaignId === '3290944';
+      const isPrimaryA = a.ddbCampaignId === '8290280' || a.ddbCampaignId === '6738033' || a.ddbCampaignId === '3290944';
+      const isPrimaryB = b.ddbCampaignId === '8290280' || b.ddbCampaignId === '6738033' || b.ddbCampaignId === '3290944';
       if (isPrimaryA && !isPrimaryB) return -1;
       if (!isPrimaryA && isPrimaryB) return 1;
       return a.name.localeCompare(b.name);
