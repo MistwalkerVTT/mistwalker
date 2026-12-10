@@ -35,7 +35,10 @@ export const CHARACTER_TOKEN_IMAGES: Record<string, string> = {
   'ipax': '/assets/tokens/osmorton/ipax.jpg',
   'wulken': '/assets/tokens/osmorton/wulken_haverstaad.jpg',
   'wulken haverstaad': '/assets/tokens/osmorton/wulken_haverstaad.jpg',
-  'haverstaad': '/assets/tokens/osmorton/wulken_haverstaad.jpg'
+  'haverstaad': '/assets/tokens/osmorton/wulken_haverstaad.jpg',
+  'bracken': '/assets/tokens/osmorton/bracken_merryweather.jpg',
+  'bracken merryweather': '/assets/tokens/osmorton/bracken_merryweather.jpg',
+  'merryweather': '/assets/tokens/osmorton/bracken_merryweather.jpg'
 };
 
 export function getCharacterTokenUrl(name: string, customAvatarUrl?: string): string {
@@ -1233,7 +1236,7 @@ export const DEFAULT_CHARACTERS: Character[] = [
     race: 'Firbolg',
     classLevel: 'Cleric 8',
     alignment: 'Neutral Good',
-    avatarUrl: 'https://www.dndbeyond.com/avatars/60403/1/1581111423-174297171.jpeg?width=150&height=150&fit=crop&quality=95&auto=webp',
+    avatarUrl: '/assets/tokens/osmorton/bracken_merryweather.jpg',
     ac: 17,
     hp: 51,
     maxHp: 51,

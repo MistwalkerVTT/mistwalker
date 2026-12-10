@@ -38,6 +38,11 @@ const LEGACY_PARTY_CHAR_IDS = new Set([
   '64771104',
 ]);
 
+// Custom local portraits that always take priority over D&D Beyond default avatars
+const CUSTOM_DDB_AVATAR_OVERRIDES = {
+  '174297171': '/assets/tokens/osmorton/bracken_merryweather.jpg',
+};
+
 // Pre-registered Osmorton heroes awaiting D&D Beyond campaign 8290280 linkage
 const PENDING_PARTY_MEMBERS = [
   {
@@ -223,7 +228,10 @@ async function main() {
     const existing = existingSnap.exists() ? existingSnap.data() : {};
     const matchedPending = matchPendingMember(c);
 
-    let resolvedAvatar = c.avatarUrl || existing.avatarUrl || '';
+    let resolvedAvatar = CUSTOM_DDB_AVATAR_OVERRIDES[String(c.id)] || c.avatarUrl || existing.avatarUrl || '';
+    if (CUSTOM_DDB_AVATAR_OVERRIDES[String(c.id)]) {
+      avatarOverridesByDdbId.set(String(c.id), resolvedAvatar);
+    }
     if (matchedPending) {
       linkedPlaceholderIds.add(matchedPending.placeholderId);
       if (matchedPending.preferCustomAvatar || !resolvedAvatar) {
