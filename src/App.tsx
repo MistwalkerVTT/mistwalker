@@ -55,7 +55,7 @@ import { WebGLMapShaderKonvaImage } from './components/WebGLMapShaderKonvaImage'
 import { MapShaderStudioPanel } from './components/MapShaderStudioPanel';
 import { OsmortonDmTutorialModal } from './components/OsmortonDmTutorialModal';
 import { PolymorphPickerModal } from './components/PolymorphPickerModal';
-import type { PolymorphForm, PolymorphOriginalSnapshot } from './data/polymorphForms';
+import { buildPolymorphMonsterData, type PolymorphForm, type PolymorphOriginalSnapshot } from './data/polymorphForms';
 import { getMapShaderPreset, isCoastalKeepSceneTitle, type MapShaderPreset } from './data/mapShaderPresets';
 import { DiceTableOverlay } from './components/DiceTableOverlay';
 import { DdbDiceRollEvent } from './types/dice';
@@ -4745,6 +4745,7 @@ export default function App() {
       ac: targetToken.ac ?? 12,
       speed: targetToken.speed ?? 30,
       isFlying: Boolean(targetToken.isFlying),
+      customMonsterData: (targetToken as any).customMonsterData,
       polymorphFormId: form.id,
       polymorphFormName: form.name,
       casterName: casterToken?.name || 'DM'
@@ -4784,6 +4785,7 @@ export default function App() {
           ac: form.ac,
           speed: form.speed,
           isFlying: Boolean(form.isFlying),
+          customMonsterData: buildPolymorphMonsterData(form),
           bubbles: nextBubbles,
           polymorphOriginal: updatedSnapshot
         } as Token;
@@ -4836,18 +4838,14 @@ export default function App() {
     setPolymorphPending(null);
   }, [polymorphPending, gridSize]);
 
-  const revertDmPolymorph = useCallback(() => {
-    if (!polymorphPending) return;
-    const { targetToken, asset } = polymorphPending;
-    const orig: PolymorphOriginalSnapshot | undefined = (targetToken as any).polymorphOriginal;
-    if (!orig) {
-      setPolymorphPending(null);
-      return;
-    }
+  const revertDmPolymorphById = useCallback((tokenId: string) => {
+    const targetTok = tokensRef.current.find(t => t.id === tokenId);
+    const orig: PolymorphOriginalSnapshot | undefined = (targetTok as any)?.polymorphOriginal;
+    if (!targetTok || !orig) return;
 
     setTokens(prev => {
       const next = prev.map(t => {
-        if (t.id !== targetToken.id) return t;
+        if (t.id !== tokenId) return t;
         const cleaned = { ...(t as any) };
         cleaned.name = orig.name;
         cleaned.url = orig.url;
@@ -4859,6 +4857,11 @@ export default function App() {
         cleaned.ac = orig.ac;
         cleaned.speed = orig.speed;
         cleaned.isFlying = Boolean(orig.isFlying);
+        if (orig.customMonsterData !== undefined) {
+          cleaned.customMonsterData = orig.customMonsterData;
+        } else {
+          delete cleaned.customMonsterData;
+        }
         cleaned.bubbles = (Array.isArray(cleaned.bubbles) ? cleaned.bubbles : []).filter((b: any) => b?.id !== 'poly_badge');
         delete cleaned.polymorphOriginal;
         return cleaned as Token;
@@ -4874,10 +4877,24 @@ export default function App() {
       return next;
     });
 
-    soundCatalog.play((asset.soundKey || 'fey_shimmer') as any);
+    // Clean any lingering polymorph effect attached to this token
+    setEffects(prev => {
+      const removed = prev.filter(e => e.assetKey === 'polymorph' && e.attachedTokenId === tokenId);
+      if (removed.length > 0 && socketRef.current?.connected) {
+        removed.forEach(e => socketRef.current?.emit('EFFECT_REMOVE', { id: e.id }));
+      }
+      return prev.filter(e => !(e.assetKey === 'polymorph' && e.attachedTokenId === tokenId));
+    });
+
+    soundCatalog.play('fey_shimmer');
     toast.success(`${orig.name} reverted to their original form!`);
+  }, []);
+
+  const revertDmPolymorph = useCallback(() => {
+    if (!polymorphPending) return;
+    revertDmPolymorphById(polymorphPending.targetToken.id);
     setPolymorphPending(null);
-  }, [polymorphPending]);
+  }, [polymorphPending, revertDmPolymorphById]);
 
   // Spawn a selectable, moveable Spiritual Weapon token with its looping JB2A VFX locked onto it
   const spawnDmSpiritualWeapon = useCallback((
@@ -6888,6 +6905,9 @@ export default function App() {
       socketRef.current.emit('EFFECT_REMOVE', { id: effectId });
     }
     soundCatalog.play('magic_shatter');
+    if (target?.assetKey === 'polymorph' && target.attachedTokenId) {
+      revertDmPolymorphById(target.attachedTokenId);
+    }
     if (target?.assetKey === 'spiritual_weapon' && target.attachedTokenId) {
       setTokens(prev => {
         const next = prev.filter(t => t.id !== target.attachedTokenId);
@@ -12561,6 +12581,29 @@ export default function App() {
                   }}
                 />
 
+                {(() => {
+                  const singleSelectedPoly = selectedTokenIds.length === 1
+                    ? tokens.find(t => t.id === selectedTokenIds[0] && Boolean((t as any).polymorphOriginal))
+                    : null;
+                  if (!singleSelectedPoly) return null;
+                  const orig = (singleSelectedPoly as any).polymorphOriginal as PolymorphOriginalSnapshot;
+                  return (
+                    <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-[230] flex items-center gap-2.5 px-4 py-2 rounded-full bg-fuchsia-950/95 border border-fuchsia-400/60 shadow-2xl backdrop-blur-md">
+                      <span className="text-xs font-bold text-fuchsia-100">
+                        ✨ Polymorphed: <span className="text-white">{orig.polymorphFormName}</span> ({singleSelectedPoly.currentHp ?? singleSelectedPoly.hp}/{singleSelectedPoly.maxHp} HP)
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => revertDmPolymorphById(singleSelectedPoly.id)}
+                        title="End Polymorph and restore original token & stats"
+                        className="px-2 py-0.5 rounded-full bg-fuchsia-500/30 hover:bg-rose-500/80 border border-fuchsia-300/50 text-white text-xs font-black cursor-pointer transition flex items-center gap-1"
+                      >
+                        ✕ Revert
+                      </button>
+                    </div>
+                  );
+                })()}
+
                 {polymorphPending && (
                   <PolymorphPickerModal
                     isOpen={Boolean(polymorphPending)}
@@ -14478,7 +14521,15 @@ export default function App() {
               <TokenBadgesMenuTab
                 tokenName={currentToken?.name || 'monster'}
                 bubbles={currentToken?.bubbles}
-                onUpdateBubbles={(next) => handleUpdateDmToken({ bubbles: next })}
+                onUpdateBubbles={(next) => {
+                  const hadPoly = (currentToken?.bubbles || []).some((b: any) => b?.id === 'poly_badge');
+                  const hasPoly = (next || []).some((b: any) => b?.id === 'poly_badge');
+                  if (hadPoly && !hasPoly && (currentToken as any)?.polymorphOriginal) {
+                    revertDmPolymorphById(currentToken.id);
+                    return;
+                  }
+                  handleUpdateDmToken({ bubbles: next });
+                }}
               />
             )}
           </div>

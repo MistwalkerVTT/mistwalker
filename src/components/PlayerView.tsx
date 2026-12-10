@@ -182,7 +182,7 @@ const PlayerCharacterSelectModal = React.lazy(() => import('./PlayerCharacterSel
 const PlayerDdbPrivacyModal = React.lazy(() => import('./PlayerDdbPrivacyModal').then(m => ({ default: m.PlayerDdbPrivacyModal })));
 const WildShapeModal = React.lazy(() => import('./WildShapeModal').then(m => ({ default: m.WildShapeModal })));
 const PolymorphPickerModal = React.lazy(() => import('./PolymorphPickerModal').then(m => ({ default: m.PolymorphPickerModal })));
-import type { PolymorphForm, PolymorphOriginalSnapshot } from '../data/polymorphForms';
+import { buildPolymorphHudOverlay, buildPolymorphMonsterData, getPolymorphFormById, type PolymorphForm, type PolymorphOriginalSnapshot } from '../data/polymorphForms';
 const PlayerArenaMode = React.lazy(() => import('./PlayerArenaMode').then(m => ({ default: m.PlayerArenaMode })));
 const PlayerCampaignSelectModal = React.lazy(() => import('./PlayerCampaignSelectModal').then(m => ({ default: m.PlayerCampaignSelectModal })));
 const ForgeBeyondApp = React.lazy(() => import('../forgebeyond/App').then(m => ({ default: m.App })));
@@ -2092,6 +2092,7 @@ export default function PlayerView() {
       ac: targetToken.ac ?? 12,
       speed: targetToken.speed ?? 30,
       isFlying: Boolean(targetToken.isFlying),
+      customMonsterData: (targetToken as any).customMonsterData,
       polymorphFormId: form.id,
       polymorphFormName: form.name,
       casterName: caster?.name || 'Caster'
@@ -2127,6 +2128,7 @@ export default function PlayerView() {
       ac: form.ac,
       speed: form.speed,
       isFlying: Boolean(form.isFlying),
+      customMonsterData: buildPolymorphMonsterData(form),
       bubbles: nextBubbles,
       polymorphOriginal: updatedSnapshot
     };
@@ -2198,14 +2200,10 @@ export default function PlayerView() {
     setPolymorphPending(null);
   }, [polymorphPending, gridSize]);
 
-  const revertPlayerPolymorph = useCallback(() => {
-    if (!polymorphPending) return;
-    const { targetToken, asset } = polymorphPending;
-    const orig: PolymorphOriginalSnapshot | undefined = (targetToken as any).polymorphOriginal;
-    if (!orig) {
-      setPolymorphPending(null);
-      return;
-    }
+  const revertPlayerPolymorphById = useCallback((tokenId: string) => {
+    const targetTok = tokensRef.current.find(t => t.id === tokenId);
+    const orig: PolymorphOriginalSnapshot | undefined = (targetTok as any)?.polymorphOriginal;
+    if (!targetTok || !orig) return;
 
     const updates: any = {
       name: orig.name,
@@ -2218,22 +2216,41 @@ export default function PlayerView() {
       ac: orig.ac,
       speed: orig.speed,
       isFlying: Boolean(orig.isFlying),
-      bubbles: (Array.isArray((targetToken as any).bubbles) ? (targetToken as any).bubbles : []).filter((b: any) => b?.id !== 'poly_badge'),
+      customMonsterData: orig.customMonsterData !== undefined ? orig.customMonsterData : undefined,
+      bubbles: (Array.isArray((targetTok as any).bubbles) ? (targetTok as any).bubbles : []).filter((b: any) => b?.id !== 'poly_badge'),
       polymorphOriginal: undefined
     };
 
     setTokens(prev => {
-      const next = prev.map(t => t.id === targetToken.id ? ({ ...t, ...updates } as Token) : t);
+      const next = prev.map(t => {
+        if (t.id !== tokenId) return t;
+        const cleaned = { ...(t as any), ...updates };
+        if (orig.customMonsterData === undefined) delete cleaned.customMonsterData;
+        delete cleaned.polymorphOriginal;
+        return cleaned as Token;
+      });
       tokensRef.current = next;
       return next;
     });
     if (socketRef.current?.connected) {
-      socketRef.current.emit('UPDATE_TOKEN', { id: targetToken.id, updates });
+      socketRef.current.emit('UPDATE_TOKEN', { id: tokenId, updates });
     }
-    soundCatalog.play((asset.soundKey || 'fey_shimmer') as any);
+    setEffects(prev => {
+      const removed = prev.filter(e => e.assetKey === 'polymorph' && e.attachedTokenId === tokenId);
+      if (removed.length > 0 && socketRef.current?.connected) {
+        removed.forEach(e => socketRef.current?.emit('EFFECT_REMOVE', { id: e.id }));
+      }
+      return prev.filter(e => !(e.assetKey === 'polymorph' && e.attachedTokenId === tokenId));
+    });
+    soundCatalog.play('fey_shimmer');
     toast.success(`${orig.name} reverted to their original form!`);
+  }, []);
+
+  const revertPlayerPolymorph = useCallback(() => {
+    if (!polymorphPending) return;
+    revertPlayerPolymorphById(polymorphPending.targetToken.id);
     setPolymorphPending(null);
-  }, [polymorphPending]);
+  }, [polymorphPending, revertPlayerPolymorphById]);
   const [activeWildShape, setActiveWildShape] = useState<ActiveWildShapeState | null>(null);
   const activeWildShapeRef = useRef<ActiveWildShapeState | null>(null);
   useEffect(() => {
@@ -5438,6 +5455,9 @@ export default function PlayerView() {
       socketRef.current.emit('EFFECT_REMOVE', { id: effectId });
     }
     soundCatalog.play('magic_shatter');
+    if (target?.assetKey === 'polymorph' && target.attachedTokenId) {
+      revertPlayerPolymorphById(target.attachedTokenId);
+    }
     if (target?.assetKey === 'spiritual_weapon' && target.attachedTokenId) {
       handleDeleteToken(target.attachedTokenId);
     }
@@ -11514,9 +11534,36 @@ export default function PlayerView() {
       {/* ========================================================= */}
       {/* D&D Beyond Tactical Character HUD (Synced to DDB)         */}
       {/* ========================================================= */}
+      {/* Floating Polymorph Revert Banner (click ✕ to restore original token & character HUD) */}
+      {Boolean((claimedToken as any)?.polymorphOriginal) && !isUiMinimized && (() => {
+        const orig = (claimedToken as any).polymorphOriginal as PolymorphOriginalSnapshot;
+        return (
+          <div className="fixed bottom-28 left-1/2 -translate-x-1/2 z-[230] flex items-center gap-2.5 px-4 py-2 rounded-full bg-fuchsia-950/95 border border-fuchsia-400/60 shadow-2xl backdrop-blur-md">
+            <span className="text-xs font-bold text-fuchsia-100">
+              ✨ Polymorphed: <span className="text-white">{orig.polymorphFormName}</span> ({claimedToken?.currentHp ?? claimedToken?.hp}/{claimedToken?.maxHp} HP)
+            </span>
+            <button
+              type="button"
+              onClick={() => claimedToken && revertPlayerPolymorphById(claimedToken.id)}
+              title="End Polymorph and return to original character & stats"
+              className="px-2 py-0.5 rounded-full bg-fuchsia-500/30 hover:bg-rose-500/80 border border-fuchsia-300/50 text-white text-xs font-black cursor-pointer transition flex items-center gap-1"
+            >
+              ✕ Revert
+            </button>
+          </div>
+        );
+      })()}
+
       {(stationMode === 'remote_player' || Boolean(claimedToken)) && !isUiMinimized && (
         <PlayerHeroDock
-          characterData={hudCharacterData}
+          characterData={(() => {
+            const polyOrig = (claimedToken as any)?.polymorphOriginal as PolymorphOriginalSnapshot | undefined;
+            if (polyOrig?.polymorphFormId) {
+              const form = getPolymorphFormById(polyOrig.polymorphFormId);
+              if (form) return buildPolymorphHudOverlay(form, hudCharacterData, claimedToken);
+            }
+            return hudCharacterData;
+          })()}
           claimedToken={claimedToken}
           martialRidersController={martialRiders}
           onSelectAction={handleSelectHudAction}

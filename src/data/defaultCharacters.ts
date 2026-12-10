@@ -1436,6 +1436,25 @@ export function resolveTokenCharacterStats(
   token: { name?: string; ac?: number; hp?: number; maxHp?: number; currentHp?: number; tempHp?: number; characterId?: string; ddbCharacterId?: number | string },
   customCharacters?: Character[]
 ): ResolvedTokenStats {
+  // While polymorphed, always use the beast form's live HP, AC, and speed on the token
+  const polyOrig = (token as any)?.polymorphOriginal;
+  if (polyOrig) {
+    const polyMax = token.maxHp ?? token.hp ?? 1;
+    const polyCur = token.currentHp ?? token.hp ?? polyMax;
+    return {
+      ac: token.ac ?? 10,
+      hp: polyCur,
+      maxHp: polyMax,
+      currentHp: polyCur,
+      tempHp: token.tempHp ?? 0,
+      characterName: token.name || polyOrig.polymorphFormName || 'Polymorphed',
+      characterId: token.characterId,
+      ddbCharacterId: token.ddbCharacterId ? String(token.ddbCharacterId) : undefined,
+      isFromCharacterSheet: false,
+      speed: (token as any).speed ?? 30
+    };
+  }
+
   const characters = customCharacters && customCharacters.length > 0 ? customCharacters : DEFAULT_CHARACTERS;
   const rawName = (token.name || '').trim();
   const tokenName = rawName.toLowerCase();
