@@ -2120,10 +2120,13 @@ export default function PlayerView() {
       .finally(() => {
         if (!active) return;
         unsub = subscribeToCharacters((remoteChars) => {
-          const fbChars = (remoteChars || []).filter(c => (c as any).isForgeBeyondSynced);
-          if (fbChars.length === 0) return;
-          forgeBeyondCharactersRef.current = fbChars;
-          setCompendiumCharacters(prev => mergeForgeBeyondIntoList(prev, fbChars));
+          if (!remoteChars || remoteChars.length === 0) return;
+          const fbChars = remoteChars.filter(c => (c as any).isForgeBeyondSynced);
+          const otherChars = remoteChars.filter(c => !(c as any).isForgeBeyondSynced);
+          // Merge non-ForgeBeyond Firestore characters first, then overlay ForgeBeyond sheets so live FB sheets take priority
+          const orderedRemote = [...otherChars, ...fbChars];
+          forgeBeyondCharactersRef.current = orderedRemote;
+          setCompendiumCharacters(prev => mergeForgeBeyondIntoList(prev, orderedRemote));
         });
       });
 
