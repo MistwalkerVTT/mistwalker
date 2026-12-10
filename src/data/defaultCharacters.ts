@@ -1105,6 +1105,9 @@ export const DEFAULT_CHARACTERS: Character[] = [
   },
   {
     id: 'char_rum_coastal_crusher',
+    forgeBeyondId: 'rum-coastal-crusher',
+    forgeBeyondUrl: '/forgebeyond/character/rum-coastal-crusher',
+    isForgeBeyondSynced: true,
     ddbCampaignId: '8290280',
     ddbCampaignTitle: 'Osmorton',
     playerName: 'Scott',

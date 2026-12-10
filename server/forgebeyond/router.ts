@@ -2,6 +2,75 @@ import express from 'express';
 import { getCachedCatalog, getCobaltStatus, initCompendiumStore, syncCatalogFromDdb } from './cobaltSync';
 import { importDdbCharacterByUrl } from './ddbImporter';
 import { broadcastToChannel, recordAndBroadcastCampaignRoll, registerSseClient } from './liveHub';
+import { DdbGameLogDaemon } from '../ddbGameLogDaemon';
+import type { DdbDiceRollEvent } from '../../src/types/dice';
+
+function mapForgeBeyondRollType(rt?: string): DdbDiceRollEvent['rollType'] {
+  const lower = (rt || '').toLowerCase();
+  if (lower === 'attack') return 'attack';
+  if (lower === 'damage') return 'damage';
+  if (lower === 'save' || lower === 'deathsave') return 'save';
+  if (lower === 'check') return 'check';
+  if (lower === 'initiative') return 'initiative';
+  if (lower === 'healing' || lower === 'hitdie') return 'heal';
+  return 'custom';
+}
+
+function broadcastForgeBeyondRollToMistWalker(
+  roll: any,
+  meta?: { characterId?: string; characterName?: string; playerName?: string; avatarUrl?: string }
+) {
+  if (!roll || typeof roll.total !== 'number') return;
+  const charName = meta?.characterName || roll.characterName || 'Adventurer';
+  const isRum =
+    meta?.characterId === 'rum-coastal-crusher' ||
+    meta?.characterId === 'rum-coastal-crusher-2014' ||
+    charName.toLowerCase().includes('rumble') ||
+    charName.toLowerCase().startsWith('rum ');
+
+  const dice = Array.isArray(roll.dice)
+    ? roll.dice.map((d: any) => ({
+        sides: Number(d.sides) || 20,
+        result: Number(d.value ?? d.result) || 1,
+        type: `d${Number(d.sides) || 20}`,
+        ...(d.dropped ? { dropped: true } : {})
+      }))
+    : [];
+
+  const diceNotation =
+    dice.length > 0
+      ? `${dice.length}d${dice[0].sides}`
+      : String(roll.formula || '1d20').split(/[+-]/)[0].trim() || '1d20';
+
+  const event: DdbDiceRollEvent = {
+    id: `fb-${roll.id || Date.now()}`,
+    characterName: charName,
+    playerName: meta?.playerName || (isRum ? 'Scott' : 'Player'),
+    avatarUrl:
+      meta?.avatarUrl ||
+      (isRum ? '/assets/tokens/osmorton/rum_polar_bear.jpg' : undefined),
+    action: roll.subtitle ? `${roll.label} (${roll.subtitle})` : (roll.label || 'Roll'),
+    rollType: mapForgeBeyondRollType(roll.rollType),
+    formula: roll.formula || diceNotation,
+    diceNotation,
+    dice,
+    modifier: Number(roll.modifier) || 0,
+    total: Number(roll.total),
+    isCritical: Boolean(roll.isNat20 || roll.isCrit),
+    isFumble: Boolean(roll.isNat1),
+    damageType: roll.damageType,
+    theme: isRum ? 'frost' : 'default',
+    themeColor: isRum ? '#38bdf8' : '#d97706',
+    timestamp: Date.now(),
+    source: 'forgebeyond' as any
+  };
+
+  try {
+    DdbGameLogDaemon.getInstance().broadcastRoll(event);
+  } catch (err) {
+    console.warn('[ForgeBeyond] Failed to broadcast roll to MistWalker GameLog:', err);
+  }
+}
 import {
   deleteCharacterById,
   getCharacterById,
@@ -198,6 +267,17 @@ forgeBeyondRouter.post('/live/campaign/:roomId/roll', (req, res) => {
   const roll = req.body?.roll;
   if (!cleanRoom || !roll) return res.status(400).json({ error: 'roomId and roll are required' });
   recordAndBroadcastCampaignRoll(cleanRoom, roll);
+  if (!req.body?.skipMistWalkerBroadcast) {
+    broadcastForgeBeyondRollToMistWalker(roll, req.body?.meta);
+  }
+  res.json({ ok: true });
+});
+
+// Direct ForgeBeyond -> MistWalker Live Dice & Action Bridge (works like D&D Beyond Game Log)
+forgeBeyondRouter.post('/live/mistwalker-roll', (req, res) => {
+  const roll = req.body?.roll;
+  if (!roll) return res.status(400).json({ error: 'roll is required' });
+  broadcastForgeBeyondRollToMistWalker(roll, req.body?.meta);
   res.json({ ok: true });
 });
 

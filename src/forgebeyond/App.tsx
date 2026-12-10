@@ -9,6 +9,7 @@ import { evaluateDiceRoll } from './engine/diceEngine';
 import { playDiceRollSound } from './engine/diceAudio';
 import {
   broadcastCampaignRoll,
+  broadcastMistWalkerRoll,
   getSavedCampaignRoom,
   setSavedCampaignRoom,
   subscribeCampaignRolls,
@@ -401,12 +402,23 @@ export function App({ embedded = false, initialCharacterId, onExitToMistWalker }
       }
       setRollHistory((prev) => [result, ...prev].slice(0, 100));
       setLatestRoll(result);
+      const rollMeta = {
+        characterId: activeCharacter?.id,
+        characterName: result.characterName || activeCharacter?.name,
+        playerName: activeCharacter?.ownerName,
+        avatarUrl:
+          activeCharacter?.id === 'rum-coastal-crusher' || activeCharacter?.id === 'rum-coastal-crusher-2014'
+            ? '/assets/tokens/osmorton/rum_polar_bear.jpg'
+            : activeCharacter?.avatarUrl
+      };
+      // Always stream ForgeBeyond rolls live into MistWalker VTT (3D dice + Roll Toast + Combat Log)
+      broadcastMistWalkerRoll(result, rollMeta);
       if (campaignRoom.trim()) {
-        broadcastCampaignRoll(campaignRoom, result);
+        broadcastCampaignRoll(campaignRoom, result, rollMeta);
       }
       return result.total;
     },
-    [rollMode, diceSoundEnabled, campaignRoom]
+    [rollMode, diceSoundEnabled, campaignRoom, activeCharacter]
   );
 
   return (

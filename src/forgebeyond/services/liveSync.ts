@@ -65,14 +65,32 @@ export function subscribeCampaignRolls(
   return () => es.close();
 }
 
-export async function broadcastCampaignRoll(roomId: string, roll: DiceRollResult): Promise<void> {
+export async function broadcastCampaignRoll(roomId: string, roll: DiceRollResult, meta?: { characterId?: string; characterName?: string; playerName?: string; avatarUrl?: string }): Promise<void> {
   const clean = roomId.trim().toLowerCase();
   if (!clean) return;
   try {
     await fetch(`/api/live/campaign/${encodeURIComponent(clean)}/roll`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ roll })
+      body: JSON.stringify({ roll, meta, skipMistWalkerBroadcast: true })
+    });
+  } catch {}
+}
+
+/**
+ * Broadcasts every ForgeBeyond dice roll directly to MistWalker VTT's live Game Log
+ * (triggers 3D dice, Roll Summary Toast, Combat Log, and SFX on DM & Player Views
+ * identically to a D&D Beyond Game Log roll).
+ */
+export async function broadcastMistWalkerRoll(
+  roll: DiceRollResult,
+  meta?: { characterId?: string; characterName?: string; playerName?: string; avatarUrl?: string }
+): Promise<void> {
+  try {
+    await fetch('/api/live/mistwalker-roll', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ roll, meta })
     });
   } catch {}
 }
