@@ -3912,6 +3912,67 @@ export const JB2A_REGISTRY: Jb2aAssetDefinition[] = [
     "render3d": { "projection": "token_aura", "elevationFt": 0.25 }
   },
   {
+    "id": "warding_flare",
+    "name": "Warding Flare",
+    "label": "Warding Flare (Blinding Solar Flash)",
+    "level": 1,
+    "school": "evocation",
+    "paradigm": "point",
+    "shape": "sphere",
+    "targetType": "single",
+    "rangeFt": 30,
+    "defaultSizeFt": 10,
+    "color": "#fde047",
+    "webm": "/jb2a/Community/JAA/sunburst.webm",
+    "thumb": "/jb2a/Community/JAA/sunburst.webm",
+    "isPersistent": false,
+    "blendMode": "screen",
+    "soundKey": "radiant_burst",
+    "tags": ["warding flare", "improved warding flare", "solar flash", "light domain", "blinding flare"],
+    "render3d": { "projection": "ground_burst", "elevationFt": 0.4 }
+  },
+  {
+    "id": "reactive_spell",
+    "name": "Reactive Spell",
+    "label": "Reactive Spell (Arcane Snap-Cast Sigil)",
+    "level": 1,
+    "school": "abjuration",
+    "paradigm": "aura",
+    "shape": "aura",
+    "targetType": "self",
+    "rangeFt": 5,
+    "defaultSizeFt": 10,
+    "color": "#818cf8",
+    "webm": "/jb2a/Community/JAA/glyphOfWarding.webm",
+    "thumb": "/jb2a/Community/JAA/glyphOfWarding.webm",
+    "isPersistent": false,
+    "blendMode": "screen",
+    "soundKey": "arcane_ward",
+    "tags": ["reactive spell", "war caster", "opportunity spell", "reaction spell"],
+    "render3d": { "projection": "token_aura", "elevationFt": 0.25 }
+  },
+  {
+    "id": "hidden_step",
+    "name": "Hidden Step",
+    "label": "Hidden Step (Fey Mist Vanish)",
+    "level": 1,
+    "school": "illusion",
+    "paradigm": "aura",
+    "shape": "aura",
+    "targetType": "self",
+    "rangeFt": 0,
+    "defaultSizeFt": 8,
+    "color": "#a78bfa",
+    "webm": "/jb2a/Library/2nd_Level/Misty_Step/MistyStep_01_Regular_Blue_400x400.webm",
+    "thumb": "/jb2a/Library/2nd_Level/Misty_Step/MistyStep_01_Regular_Blue_400x400.webm",
+    "loopWebm": "/jb2a/Community/JAA/Rings/invisibleR.webm",
+    "isPersistent": true,
+    "blendMode": "screen",
+    "soundKey": "fey_shimmer",
+    "tags": ["hidden step", "firbolg", "fey vanish", "vanish", "invisible step"],
+    "render3d": { "projection": "token_aura", "elevationFt": 0.2 }
+  },
+  {
     "id": "water_breathing",
     "name": "Water Breathing",
     "label": "Water Breathing (Aquatic Bubble Aura)",
@@ -4103,6 +4164,9 @@ export const findJb2aAsset = (idOrName: string): Jb2aAssetDefinition | undefined
   if (n.includes('shape water')) return byId('shape_water');
   if (n.includes('speak with animals')) return byId('speak_with_animals');
   if (/\bjump\b/.test(n)) return byId('jump');
+  if (n.includes('warding flare')) return byId('warding_flare');
+  if (n.includes('reactive spell') || n.includes('war caster')) return byId('reactive_spell');
+  if (n.includes('hidden step')) return byId('hidden_step');
   if (n.includes('water breathing') || n.includes('water walk')) return byId('water_breathing');
   if (n.includes('tidal wave')) return byId('tidal_wave');
   if (n.includes('control water') || n.includes('watery sphere') || n.includes('wall of water')) return byId('control_water');

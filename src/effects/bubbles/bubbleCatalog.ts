@@ -545,6 +545,18 @@ export const LASTING_DEBUFF_SPELLS: DebuffSpellConfig[] = [
     targetType: 'target'
   },
   {
+    spellKey: 'hidden_step',
+    name: 'Hidden Step',
+    aliases: ['hidden step', 'hidden_step'],
+    subLabel: 'HIDE',
+    icon: '🌫️',
+    color: '#a78bfa',
+    description: 'Magically invisible until the start of your next turn (or until you attack, deal damage, or force a saving throw).',
+    style: 'glow',
+    behavior: 'keep_effect_and_badge',
+    targetType: 'self'
+  },
+  {
     spellKey: 'fly',
     name: 'Flying',
     aliases: ['fly', 'flying'],
