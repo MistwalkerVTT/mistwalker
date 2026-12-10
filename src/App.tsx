@@ -2464,9 +2464,18 @@ export default function App() {
       baseWidth = activeSceneInfo.mapWidth;
       baseHeight = activeSceneInfo.mapHeight;
     } else if (mapType === 'image' && image && image.width > 0 && image.height > 0) {
-      if (image.width < 1000 && activeSceneInfo?.mapWidth && activeSceneInfo.mapWidth > image.width) {
-        baseWidth = activeSceneInfo.mapWidth;
-        baseHeight = activeSceneInfo.mapHeight || image.height;
+      const hasSceneDims = Boolean(
+        activeSceneInfo?.mapWidth &&
+        activeSceneInfo?.mapHeight &&
+        activeSceneInfo.mapWidth > 0 &&
+        activeSceneInfo.mapHeight > 0
+      );
+      const aspectMatch =
+        hasSceneDims &&
+        Math.abs((image.width / image.height) - (activeSceneInfo!.mapWidth! / activeSceneInfo!.mapHeight!)) < 0.03;
+      if (hasSceneDims && (aspectMatch || (image.width < 1000 && activeSceneInfo!.mapWidth! > image.width))) {
+        baseWidth = activeSceneInfo!.mapWidth!;
+        baseHeight = activeSceneInfo!.mapHeight!;
       } else {
         baseWidth = image.width;
         baseHeight = image.height;

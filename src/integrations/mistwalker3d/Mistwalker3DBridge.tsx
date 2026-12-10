@@ -237,7 +237,8 @@ export const Mistwalker3DViewportHost: React.FC<Mistwalker3DViewportBridgeProps>
     () =>
       rest.mapUrl
         ? getOptimizedBattlemapUrl(rest.mapUrl, {
-            performanceMode: rest.performanceMode,
+            performanceMode: rest.performanceMode || 'ultra',
+            preserveExactDimensions: true,
             hasTrueDimensions: Boolean(rest.mapWidth && rest.mapHeight),
           })
         : undefined,

@@ -382,7 +382,7 @@ async function startServer() {
   apiRouter.get("/map-optimized", async (req, res) => {
     try {
       const rawUrl = String(req.query.url || '').trim();
-      const maxDim = Math.max(1024, Math.min(4096, parseInt(String(req.query.max || '2560'), 10) || 2560));
+      const maxDim = Math.max(1024, Math.min(8192, parseInt(String(req.query.max || '4096'), 10) || 4096));
       const isUploadUrl = rawUrl.startsWith('/uploads/');
       const isCampaign3dUrl = rawUrl.startsWith('/assets/dungeon3d/campaigns/');
       if (!isUploadUrl && !isCampaign3dUrl) {
@@ -431,7 +431,7 @@ async function startServer() {
             await sharp(sourcePath)
               .rotate()
               .resize({ width: maxDim, height: maxDim, fit: 'inside', withoutEnlargement: true })
-              .webp({ quality: 82, effort: 3 })
+              .webp({ quality: 90, effort: 3 })
               .toFile(cacheFile);
             return cacheFile;
           } catch (err: any) {

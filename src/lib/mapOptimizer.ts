@@ -40,21 +40,21 @@ export function getOptimizedBattlemapUrl(
 
   const mode = options.performanceMode || 'balanced';
 
-  // Campaign 3D PNGs (up to 16.6 MB, max 3584px): always serve as cached WebP
+  // Campaign 3D maps: serve high-res cached WebP (up to 8192px in ultra / exact mode, 4096px in balanced)
   if (isCampaign3dMap) {
     const maxDim = options.preserveExactDimensions
-      ? 4096
+      ? 8192
       : mode === 'performance'
-      ? 2048
+      ? 2560
       : mode === 'ultra'
-      ? 4096
-      : 2560;
+      ? 8192
+      : 4096;
     return `/api/map-optimized?url=${encodeURIComponent(trimmed)}&max=${maxDim}`;
   }
 
-  // Uploaded maps: only downscale when requested & safe
+  // Uploaded maps: preserve full resolution in ultra/exact mode, 4096px in balanced, 2560px in performance
   if (isUploadMap && !options.preserveExactDimensions && mode !== 'ultra' && options.hasTrueDimensions) {
-    const maxDim = mode === 'performance' ? 2048 : 2560;
+    const maxDim = mode === 'performance' ? 2560 : 4096;
     return `/api/map-optimized?url=${encodeURIComponent(trimmed)}&max=${maxDim}`;
   }
 
