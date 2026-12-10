@@ -82,7 +82,7 @@ const ACT_GUIDES: ActGuide[] = [
     trays: [
       {
         room: 'M1',
-        tokens: 'Rum ("Rumble") (2x2), Harri Co\'Vert, Oraan, Yelfir Amberbell',
+        tokens: 'Rum ("Rumble") (2x2), Bracken Merryweather (+ any newly joined Osmorton heroes)',
         effects: '—',
         when: 'Deploy at start (party passenger cabins).',
       },

@@ -106,10 +106,13 @@ export const KNOWN_DDB_CHARACTER_TO_CAMPAIGN: Record<string, { campaignId: strin
   '165251359': { campaignId: '4820027', campaignTitle: 'Acquisitions Incorporated', playerName: 'Player' },
   '169914414': { campaignId: '4820027', campaignTitle: 'Acquisitions Incorporated', playerName: 'FrankWise' },
 
-  // Aboard the Osmorton (2563977)
+  // Aboard the Osmorton — Legacy (2563977)
   '64700252': { campaignId: '2563977', campaignTitle: 'Aboard the Osmorton', playerName: 'Rasp' },
   '64705483': { campaignId: '2563977', campaignTitle: 'Aboard the Osmorton', playerName: 'Cotillion37' },
   '64771104': { campaignId: '2563977', campaignTitle: 'Aboard the Osmorton', playerName: 'Ryo16052' },
+
+  // Osmorton — Active Session (8290280)
+  '174297171': { campaignId: '8290280', campaignTitle: 'Osmorton', playerName: 'Cudder1' },
 
   // Strixhaven (3926123)
   '92172901': { campaignId: '3926123', campaignTitle: 'Strixhaven', playerName: 'Rasp' },
@@ -159,7 +162,7 @@ export function resolveCharacterCampaign(
     return {
       campaignId: String(char.ddbCampaignId),
       campaignTitle: cleanTitle,
-      isPrimaryCampaign: char.ddbCampaignId === '6738033' || char.ddbCampaignId === '3290944'
+      isPrimaryCampaign: char.ddbCampaignId === '8290280' || char.ddbCampaignId === '6738033' || char.ddbCampaignId === '3290944'
     };
   }
 
@@ -173,7 +176,7 @@ export function resolveCharacterCampaign(
     return {
       campaignId: entry.campaignId,
       campaignTitle: entry.campaignTitle,
-      isPrimaryCampaign: entry.campaignId === '6738033' || entry.campaignId === '3290944'
+      isPrimaryCampaign: entry.campaignId === '8290280' || entry.campaignId === '6738033' || entry.campaignId === '3290944'
     };
   }
 
@@ -195,7 +198,7 @@ export function resolveCharacterCampaign(
         return {
           campaignId: matchedEntry[0],
           campaignTitle: matchedEntry[1],
-          isPrimaryCampaign: matchedEntry[0] === '6738033' || matchedEntry[0] === '3290944'
+          isPrimaryCampaign: matchedEntry[0] === '8290280' || matchedEntry[0] === '6738033' || matchedEntry[0] === '3290944'
         };
       }
       return {
@@ -221,11 +224,11 @@ export function resolveCharacterCampaign(
       isPrimaryCampaign: true
     };
   }
-  if (lowerName === 'rum' || lowerName.startsWith('rum ') || lowerName.includes('rumble') || String(char.id || '').includes('rum')) {
+  if (lowerName === 'rum' || lowerName.startsWith('rum ') || lowerName.includes('rumble') || lowerName.includes('bracken merryweather') || String(char.id || '').includes('rum')) {
     return {
-      campaignId: '2563977',
-      campaignTitle: 'Aboard the Osmorton',
-      isPrimaryCampaign: false
+      campaignId: '8290280',
+      campaignTitle: 'Osmorton',
+      isPrimaryCampaign: true
     };
   }
 
@@ -271,8 +274,9 @@ export function groupCharactersByCampaign<T extends { id?: string | number; ddbC
   }
 
   const priorityOrder: Record<string, number> = {
-    '6738033': 1, // Keys from the Golden Vault
-    '3290944': 2, // An Unspeakable Power (but this time with a vengeance)
+    '8290280': 1, // Osmorton
+    '6738033': 2, // Keys from the Golden Vault
+    '3290944': 3, // An Unspeakable Power (but this time with a vengeance)
     'custom': 99
   };
 

@@ -2446,7 +2446,7 @@ export class DdbHpSyncDaemon {
   }
 
   public async refreshAllCampaigns() {
-    const campaignIds = new Set<string>(['6738033', '3290944']);
+    const campaignIds = new Set<string>(['8290280', '6738033', '3290944']);
     if (process.env.DND_BEYOND_CAMPAIGN_ID) {
       process.env.DND_BEYOND_CAMPAIGN_ID.split(',').map(s => s.trim()).filter(Boolean).forEach(id => campaignIds.add(id));
     }

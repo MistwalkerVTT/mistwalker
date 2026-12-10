@@ -1096,8 +1096,8 @@ export const DEFAULT_CHARACTERS: Character[] = [
   },
   {
     id: 'char_rum_coastal_crusher',
-    ddbCampaignId: '2563977',
-    ddbCampaignTitle: 'Aboard the Osmorton',
+    ddbCampaignId: '8290280',
+    ddbCampaignTitle: 'Osmorton',
     playerName: 'Scott',
     name: 'Rum ("Rumble")',
     race: 'Awakened Polar Bear (Cursed Wild Shape)',
@@ -1207,7 +1207,7 @@ export const DEFAULT_CHARACTERS: Character[] = [
       'Water Breathing', 'Water Walk', 'Dispel Magic', 'Tidal Wave', 'Wall of Water',
       'Control Water', 'Freedom of Movement', 'Polymorph', 'Watery Sphere'
     ],
-    notes: 'Campaign: Aboard the Osmorton. Player: Scott. Imported from ForgeBeyond (rum-coastal-crusher). Large token (2×2).',
+    notes: 'Campaign: Osmorton (8290280). Player: Scott. Imported from ForgeBeyond (rum-coastal-crusher). Large token (2×2).',
     createdAt: Date.now(),
     updatedAt: Date.now()
   }
