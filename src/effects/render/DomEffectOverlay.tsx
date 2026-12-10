@@ -655,7 +655,12 @@ const EffectVideoNode: React.FC<{
 function isIceStormHailEffect(effect: VttEffectInstance): boolean {
   const key = (effect.assetKey || '').toLowerCase();
   const name = (effect.name || '').toLowerCase();
-  return key === 'ice_storm' || name.includes('ice storm');
+  return (
+    key === 'ice_storm' ||
+    key === 'sleet_storm' ||
+    name.includes('ice storm') ||
+    name.includes('sleet storm')
+  );
 }
 
 /**
