@@ -177,7 +177,7 @@ export const AURA_PRESETS: AuraPreset[] = [
     name: 'Fog Cloud',
     radius: 20,
     color: 'rgba(226, 232, 240, 0.5)',
-    opacity: 0.9,
+    opacity: 0.72,
     description: 'Heavily obscured dense mist sphere (20 ft)',
     videoUrl: '/jb2a/Library/1st_Level/Fog_Cloud/FogCloud_01_White_800x800.webm'
   },

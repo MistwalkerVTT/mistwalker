@@ -668,6 +668,10 @@ function getAuraVisualMeta(nameOrKey?: string) {
   if (n.includes('antilife') || n.includes('anti-life') || n === 'antilife_shell') {
     return { isCircleAura: true, borderColor: '#3b82f6', glowColor: 'rgba(59, 130, 246, 0.5)', opacity: 0.8 };
   }
+  // Fog Cloud -> 20% reduced opacity (0.8) so tokens and terrain remain slightly visible underneath
+  if (n.includes('fog cloud') || n === 'fog_cloud') {
+    return { isCircleAura: false, borderColor: '', glowColor: '', opacity: 0.8 };
+  }
 
   // All other animations (Misty Step, Toll the Dead, Sacred Flame, Healing Word, Mass Healing Word,
   // Cure Wounds, Amulet of the Drunkard, Spirit Guardians, Bless, Sanctuary, etc.) do NOT draw a boundary circle
