@@ -32,7 +32,10 @@ export const CHARACTER_TOKEN_IMAGES: Record<string, string> = {
   'dawnblossom': '/assets/tokens/osmorton/persephone_marigold_dawnblossom.jpg',
   'gadgmoid': '/assets/tokens/osmorton/detective_gadgmoid.jpg',
   'detective gadgmoid': '/assets/tokens/osmorton/detective_gadgmoid.jpg',
-  'ipax': '/assets/tokens/osmorton/ipax.jpg'
+  'ipax': '/assets/tokens/osmorton/ipax.jpg',
+  'wulken': '/assets/tokens/osmorton/wulken_haverstaad.jpg',
+  'wulken haverstaad': '/assets/tokens/osmorton/wulken_haverstaad.jpg',
+  'haverstaad': '/assets/tokens/osmorton/wulken_haverstaad.jpg'
 };
 
 export function getCharacterTokenUrl(name: string, customAvatarUrl?: string): string {

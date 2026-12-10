@@ -88,6 +88,22 @@ const PENDING_PARTY_MEMBERS = [
     visionRadius: 60,
     playerName: 'Player',
   },
+  {
+    placeholderId: 'char_osmorton_wulken',
+    tokenKey: 'wulken',
+    name: 'Wulken Haverstaad',
+    matchKeywords: ['wulken', 'haverstaad'],
+    avatarUrl: '/assets/tokens/osmorton/wulken_haverstaad.jpg',
+    preferCustomAvatar: true,
+    race: 'Goliath',
+    classLevel: 'Level 8 (Pending D&D Beyond Sync)',
+    hp: 75,
+    maxHp: 75,
+    ac: 18,
+    speed: '30 ft.',
+    visionRadius: 60,
+    playerName: 'Player',
+  },
 ];
 
 const PARTY_SLOTS = [
