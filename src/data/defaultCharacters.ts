@@ -26,7 +26,10 @@ export const CHARACTER_TOKEN_IMAGES: Record<string, string> = {
   'mayo': 'https://i.ibb.co/nNm5TBg2/Mayo.gif',
   'rum': '/assets/tokens/osmorton/rum_polar_bear.jpg',
   'rum ("rumble")': '/assets/tokens/osmorton/rum_polar_bear.jpg',
-  'rumble': '/assets/tokens/osmorton/rum_polar_bear.jpg'
+  'rumble': '/assets/tokens/osmorton/rum_polar_bear.jpg',
+  'persephone': '/assets/tokens/osmorton/persephone_marigold_dawnblossom.jpg',
+  'persephone marigold dawnblossom': '/assets/tokens/osmorton/persephone_marigold_dawnblossom.jpg',
+  'dawnblossom': '/assets/tokens/osmorton/persephone_marigold_dawnblossom.jpg'
 };
 
 export function getCharacterTokenUrl(name: string, customAvatarUrl?: string): string {

@@ -224,7 +224,7 @@ export function resolveCharacterCampaign(
       isPrimaryCampaign: true
     };
   }
-  if (lowerName === 'rum' || lowerName.startsWith('rum ') || lowerName.includes('rumble') || lowerName.includes('bracken merryweather') || String(char.id || '').includes('rum')) {
+  if (lowerName === 'rum' || lowerName.startsWith('rum ') || lowerName.includes('rumble') || lowerName.includes('bracken merryweather') || lowerName.includes('persephone') || lowerName.includes('dawnblossom') || String(char.id || '').includes('rum')) {
     return {
       campaignId: '8290280',
       campaignTitle: 'Osmorton',

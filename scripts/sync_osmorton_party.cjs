@@ -1,9 +1,15 @@
 /**
- * Syncs D&D Beyond campaign 8290280 ("Osmorton") + Rum ("Rumble") into:
- * 1. Firestore `characters` collection (`char_ddb_<id>`)
+ * Syncs D&D Beyond campaign 8290280 ("Osmorton") + Rum ("Rumble") + pending party members
+ * (e.g. Persephone Marigold Dawnblossom) into:
+ * 1. Firestore `characters` collection (`char_ddb_<id>` and pending placeholders until linked)
  * 2. Firestore `campaigns/aboard-the-osmorton` M1 party `stagedTokens` across Acts I-V
  *    (replaces legacy 2563977 party tokens while preserving all other DM edits)
  * 3. Live Railway DDB HP sync daemon (`POST /api/ddb/campaigns/select` -> 8290280)
+ *
+ * When a pending hero (such as Persephone) joins D&D Beyond campaign 8290280, this script
+ * automatically links her live D&D Beyond character sheet, preserves her uploaded custom
+ * portrait, updates all Osmorton scene tokens to her live `char_ddb_<id>`, and removes the
+ * temporary placeholder doc so there are no duplicates.
  *
  * Usage: node scripts/sync_osmorton_party.cjs
  */
@@ -11,7 +17,7 @@
 const fs = require('fs');
 const path = require('path');
 const { initializeApp } = require('firebase/app');
-const { getFirestore, doc, getDoc, setDoc } = require('firebase/firestore');
+const { getFirestore, doc, getDoc, setDoc, deleteDoc } = require('firebase/firestore');
 
 const DDB_CAMPAIGN_ID = '8290280';
 const DDB_CAMPAIGN_TITLE = 'Osmorton';
@@ -32,6 +38,26 @@ const LEGACY_PARTY_CHAR_IDS = new Set([
   '64771104',
 ]);
 
+// Pre-registered Osmorton heroes awaiting D&D Beyond campaign 8290280 linkage
+const PENDING_PARTY_MEMBERS = [
+  {
+    placeholderId: 'char_osmorton_persephone',
+    tokenKey: 'persephone',
+    name: 'Persephone Marigold Dawnblossom',
+    matchKeywords: ['persephone', 'dawnblossom'],
+    avatarUrl: '/assets/tokens/osmorton/persephone_marigold_dawnblossom.jpg',
+    preferCustomAvatar: true,
+    race: 'Humanoid',
+    classLevel: 'Level 8 (Pending D&D Beyond Sync)',
+    hp: 55,
+    maxHp: 55,
+    ac: 15,
+    speed: '30 ft.',
+    visionRadius: 60,
+    playerName: 'Player',
+  },
+];
+
 const PARTY_SLOTS = [
   { xPct: 12.5, yPct: 68.5 },
   { xPct: 12.5, yPct: 64.5 },
@@ -41,6 +67,13 @@ const PARTY_SLOTS = [
   { xPct: 15.5, yPct: 63.0 },
   { xPct: 15.5, yPct: 74.0 },
 ];
+
+function matchPendingMember(ddbChar) {
+  const lower = String(ddbChar?.name || '').toLowerCase();
+  return PENDING_PARTY_MEMBERS.find((p) =>
+    p.matchKeywords.some((kw) => lower.includes(kw))
+  );
+}
 
 function makeRumToken(actPrefix) {
   return {
@@ -63,9 +96,10 @@ function makeRumToken(actPrefix) {
   };
 }
 
-function makeDdbPartyToken(actPrefix, c, slotIdx) {
+function makeDdbPartyToken(actPrefix, c, slotIdx, customAvatarOverride) {
   const slot = PARTY_SLOTS[slotIdx % PARTY_SLOTS.length];
   const speedNum = parseInt(String(c.speed || '30'), 10) || 30;
+  const resolvedAvatar = customAvatarOverride || c.avatarUrl || '';
   return {
     id: `tok_${actPrefix}_ddb_${c.id}`,
     name: c.name,
@@ -80,10 +114,33 @@ function makeDdbPartyToken(actPrefix, c, slotIdx) {
     ac: c.ac ?? 14,
     speed: speedNum,
     visionRadius: c.visionRadius ?? 60,
-    url: c.avatarUrl || '',
-    avatarUrl: c.avatarUrl || '',
+    url: resolvedAvatar,
+    avatarUrl: resolvedAvatar,
     characterId: `char_ddb_${c.id}`,
     ddbCharacterId: String(c.id),
+  };
+}
+
+function makePendingPartyToken(actPrefix, p, slotIdx) {
+  const slot = PARTY_SLOTS[slotIdx % PARTY_SLOTS.length];
+  const speedNum = parseInt(String(p.speed || '30'), 10) || 30;
+  return {
+    id: `tok_${actPrefix}_${p.tokenKey}`,
+    name: p.name,
+    x: pxX(slot.xPct),
+    y: pxY(slot.yPct),
+    size: 1,
+    category: 'character',
+    isPlayer: true,
+    isMonster: false,
+    hp: p.hp,
+    maxHp: p.maxHp,
+    ac: p.ac,
+    speed: speedNum,
+    visionRadius: p.visionRadius,
+    url: p.avatarUrl,
+    avatarUrl: p.avatarUrl,
+    characterId: p.placeholderId,
   };
 }
 
@@ -107,12 +164,26 @@ async function main() {
   const app = initializeApp(firebaseConfig);
   const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 
-  // 3. Upsert each DDB character into Firestore `characters` collection
+  // 3. Upsert each live DDB character into Firestore `characters` collection
   const now = Date.now();
+  const linkedPlaceholderIds = new Set();
+  const avatarOverridesByDdbId = new Map();
+
   for (const c of ddbChars) {
     const docId = `char_ddb_${c.id}`;
     const existingSnap = await getDoc(doc(db, 'characters', docId));
     const existing = existingSnap.exists() ? existingSnap.data() : {};
+    const matchedPending = matchPendingMember(c);
+
+    let resolvedAvatar = c.avatarUrl || existing.avatarUrl || '';
+    if (matchedPending) {
+      linkedPlaceholderIds.add(matchedPending.placeholderId);
+      if (matchedPending.preferCustomAvatar || !resolvedAvatar) {
+        resolvedAvatar = matchedPending.avatarUrl;
+        avatarOverridesByDdbId.set(String(c.id), resolvedAvatar);
+      }
+      console.log(`🔗 Linked pending hero "${matchedPending.name}" -> live D&D Beyond character ${c.name} (${c.id})!`);
+    }
 
     const fullChar = {
       ...existing,
@@ -125,7 +196,7 @@ async function main() {
       race: c.race || existing.race || 'Humanoid',
       classLevel: c.classLevel || existing.classLevel || 'Hero',
       alignment: existing.alignment || 'Neutral',
-      avatarUrl: c.avatarUrl || existing.avatarUrl || '',
+      avatarUrl: resolvedAvatar,
       ac: c.ac ?? existing.ac ?? 14,
       hp: c.currentHp ?? c.maxHp ?? existing.hp ?? 25,
       maxHp: c.maxHp ?? existing.maxHp ?? 25,
@@ -144,6 +215,50 @@ async function main() {
     console.log(`💾 Upserted Firestore characters/${docId} (${c.name})`);
   }
 
+  // 3b. Handle pending party members: delete placeholder if now linked, else upsert placeholder
+  const unlinkedPending = [];
+  for (const p of PENDING_PARTY_MEMBERS) {
+    if (linkedPlaceholderIds.has(p.placeholderId)) {
+      const pRef = doc(db, 'characters', p.placeholderId);
+      const pSnap = await getDoc(pRef);
+      if (pSnap.exists()) {
+        await deleteDoc(pRef);
+        console.log(`🧹 Removed temporary placeholder characters/${p.placeholderId} (now synced to live D&D Beyond sheet)`);
+      }
+    } else {
+      unlinkedPending.push(p);
+      const pRef = doc(db, 'characters', p.placeholderId);
+      const existingSnap = await getDoc(pRef);
+      const existing = existingSnap.exists() ? existingSnap.data() : {};
+      const placeholderDoc = {
+        ...existing,
+        id: p.placeholderId,
+        ddbCampaignId: DDB_CAMPAIGN_ID,
+        ddbCampaignTitle: DDB_CAMPAIGN_TITLE,
+        playerName: existing.playerName || p.playerName,
+        name: p.name,
+        race: existing.race || p.race,
+        classLevel: existing.classLevel || p.classLevel,
+        alignment: existing.alignment || 'Neutral Good',
+        avatarUrl: p.avatarUrl,
+        ac: existing.ac ?? p.ac,
+        hp: existing.hp ?? p.hp,
+        maxHp: existing.maxHp ?? p.maxHp,
+        tempHp: existing.tempHp ?? 0,
+        speed: existing.speed || p.speed,
+        visionRadius: existing.visionRadius ?? p.visionRadius,
+        stats: existing.stats || { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 },
+        features: existing.features || [],
+        spells: existing.spells || [],
+        notes: `Campaign: ${DDB_CAMPAIGN_TITLE} (${DDB_CAMPAIGN_ID}). Pre-loaded with custom portrait; will auto-sync to D&D Beyond character sheet once linked to campaign ${DDB_CAMPAIGN_ID}.`,
+        createdAt: existing.createdAt || now,
+        updatedAt: now,
+      };
+      await setDoc(pRef, placeholderDoc, { merge: true });
+      console.log(`⏳ Upserted pending hero characters/${p.placeholderId} (${p.name} — awaiting DDB link)`);
+    }
+  }
+
   // 4. Update `campaigns/aboard-the-osmorton` M1 stagedTokens across Acts I-V
   const campRef = doc(db, 'campaigns', MW_CAMPAIGN_ID);
   const mwCampSnap = await getDoc(campRef);
@@ -157,11 +272,10 @@ async function main() {
     for (const scene of ch.scenes || []) {
       const actMatch = String(scene.sceneId || '').match(/act(\d+)/i);
       const actPrefix = actMatch ? `a${actMatch[1]}` : 'ax';
-      if (actPrefix === 'a0') continue; // Opener scene has no M1 deck tray
+      if (actPrefix === 'a0') continue;
 
       for (const room of scene.roomAnnotations || []) {
         if (room.roomNumber === 'M1' && Array.isArray(room.stagedTokens)) {
-          // Keep any non-PC tokens in M1 if any exist, replace legacy/old PC tokens with Rum + current 8290280 party
           const nonPartyTokens = room.stagedTokens.filter((t) => {
             if (!t) return false;
             if (t.category === 'character' || t.isPlayer) return false;
@@ -173,7 +287,12 @@ async function main() {
 
           const newPartyTokens = [
             makeRumToken(actPrefix),
-            ...ddbChars.map((c, idx) => makeDdbPartyToken(actPrefix, c, idx)),
+            ...ddbChars.map((c, idx) =>
+              makeDdbPartyToken(actPrefix, c, idx, avatarOverridesByDdbId.get(String(c.id)))
+            ),
+            ...unlinkedPending.map((p, idx) =>
+              makePendingPartyToken(actPrefix, p, ddbChars.length + idx)
+            ),
           ];
 
           room.stagedTokens = [...newPartyTokens, ...nonPartyTokens];
@@ -187,7 +306,9 @@ async function main() {
   mwCamp.ddbCampaignTitle = DDB_CAMPAIGN_TITLE;
   mwCamp.updatedAt = now;
   await setDoc(campRef, mwCamp);
-  console.log(`🗺️  Updated Firestore campaigns/${MW_CAMPAIGN_ID} (${updatedScenes} scene M1 party trays updated with Rum + ${ddbChars.length} DDB hero(es))`);
+  console.log(
+    `🗺️  Updated Firestore campaigns/${MW_CAMPAIGN_ID} (${updatedScenes} scene M1 party trays: Rum + ${ddbChars.length} live DDB + ${unlinkedPending.length} pending)`
+  );
 
   // 5. Switch live Railway DDB HP sync daemon to monitor 8290280
   try {
