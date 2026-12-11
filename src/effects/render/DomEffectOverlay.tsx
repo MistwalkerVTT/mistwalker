@@ -1015,7 +1015,7 @@ const HoldPersonChainsEffect: React.FC<{
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
     const renderSize = Math.min(canvasSize, 720);
     const scaleRatio = renderSize / canvasSize;
     canvas.width = Math.round(renderSize * dpr);
@@ -1030,92 +1030,123 @@ const HoldPersonChainsEffect: React.FC<{
     const startTime = performance.now();
     let rafId = 0;
 
-    // 4 interlocking diagonal & orthogonal spectral chains
-    const chainAngles = isMonsterHold
-      ? [0.35, -0.35, Math.PI / 2 + 0.3, Math.PI / 2 - 0.3, 0, Math.PI / 2]
-      : [0.42, -0.42, Math.PI / 2 + 0.28, Math.PI / 2 - 0.28];
+    // 4 heavy forged golden chains snapping inward from the 4 diagonal corners (6 for Hold Monster)
+    const chainCornerAngles = isMonsterHold
+      ? [Math.PI / 4, (3 * Math.PI) / 4, (5 * Math.PI) / 4, (7 * Math.PI) / 4, 0, Math.PI]
+      : [Math.PI / 4, (3 * Math.PI) / 4, (5 * Math.PI) / 4, (7 * Math.PI) / 4];
 
-    interface Spark {
+    interface GoldenMote {
       angle: number;
       dist: number;
-      speed: number;
+      driftSpeed: number;
       size: number;
       phase: number;
     }
 
-    const sparks: Spark[] = Array.from({ length: 22 }, (_, i) => ({
-      angle: (i / 22) * Math.PI * 2 + Math.random() * 0.3,
-      dist: radius * (0.25 + Math.random() * 0.8),
-      speed: 0.6 + Math.random() * 1.4,
-      size: 2 + Math.random() * 3,
+    const motes: GoldenMote[] = Array.from({ length: 24 }, (_, i) => ({
+      angle: (i / 24) * Math.PI * 2 + Math.random() * 0.25,
+      dist: radius * (0.28 + Math.random() * 0.88),
+      driftSpeed: 0.45 + Math.random() * 0.95,
+      size: 1.8 + Math.random() * 2.8,
       phase: Math.random() * Math.PI * 2
     }));
 
-    const drawChainBand = (
-      angle: number,
-      progress: number,
+    // Draws a single forged golden chain snapping inward from outer corner toward the central seal
+    const drawDiagonalForgedChain = (
+      cornerAngle: number,
+      snapProgress: number,
       pulse: number,
       alpha: number
     ) => {
-      if (progress <= 0) return;
+      if (snapProgress <= 0) return;
       ctx.save();
       ctx.translate(center, center);
-      ctx.rotate(angle);
+      ctx.rotate(cornerAngle);
 
-      const halfLen = radius * 1.02 * Math.min(1, progress);
-      const linkLen = Math.max(10, radius * 0.24);
-      const linkHalfW = Math.max(3.2, radius * 0.085);
-      const count = Math.max(3, Math.floor((halfLen * 2) / (linkLen * 0.72)));
+      // Ease-out snap inward from outer anchor (radius * 1.18) to inner seal (radius * 0.16)
+      const eased = 1 - Math.pow(1 - Math.min(1, snapProgress), 3);
+      const outerX = radius * 1.16;
+      const innerTargetX = radius * 0.14;
+      const currentTipX = outerX - (outerX - innerTargetX) * eased;
+      const chainLen = Math.max(0, outerX - currentTipX);
 
-      // Soft golden-violet energy aura along the chain
-      const glowGrad = ctx.createLinearGradient(-halfLen, 0, halfLen, 0);
-      glowGrad.addColorStop(0, 'rgba(192, 132, 252, 0)');
-      glowGrad.addColorStop(0.2, `rgba(251, 191, 36, ${0.42 * alpha})`);
-      glowGrad.addColorStop(0.5, `rgba(254, 240, 138, ${0.62 * alpha * pulse})`);
-      glowGrad.addColorStop(0.8, `rgba(251, 191, 36, ${0.42 * alpha})`);
-      glowGrad.addColorStop(1, 'rgba(192, 132, 252, 0)');
-      ctx.strokeStyle = glowGrad;
-      ctx.lineWidth = linkHalfW * 2.4;
+      // Warm golden aura beneath forged chain
+      const auraGrad = ctx.createLinearGradient(currentTipX, 0, outerX, 0);
+      auraGrad.addColorStop(0, `rgba(255, 251, 235, ${0.72 * alpha * pulse})`);
+      auraGrad.addColorStop(0.55, `rgba(245, 158, 11, ${0.46 * alpha})`);
+      auraGrad.addColorStop(1, 'rgba(217, 119, 6, 0.08)');
+      ctx.strokeStyle = auraGrad;
+      ctx.lineWidth = Math.max(8, radius * 0.2);
       ctx.lineCap = 'round';
       ctx.beginPath();
-      ctx.moveTo(-halfLen, 0);
-      ctx.lineTo(halfLen, 0);
+      ctx.moveTo(currentTipX, 0);
+      ctx.lineTo(outerX, 0);
       ctx.stroke();
 
-      // Interlocking metallic-gold / spectral chain links
+      // Heavy forged interlocking golden chain links
+      const linkLen = Math.max(10, radius * 0.22);
+      const linkHalfW = Math.max(3.6, radius * 0.082);
+      const step = linkLen * 0.68;
+      const count = Math.max(2, Math.floor(chainLen / step) + 1);
+
       for (let i = 0; i < count; i++) {
-        const t = count === 1 ? 0 : (i / (count - 1)) * 2 - 1;
-        const lx = t * (halfLen - linkLen * 0.45);
+        const lx = outerX - i * step;
+        if (lx < currentTipX - linkLen * 0.2) break;
         const isFlat = i % 2 === 0;
-        const edgeFade = Math.max(0.25, 1 - Math.abs(t) * 0.65);
+        const linkAlpha = alpha * (0.7 + 0.3 * (1 - i / Math.max(1, count)));
 
         ctx.save();
         ctx.translate(lx, 0);
         if (isFlat) {
-          // Oval chain link
-          ctx.strokeStyle = `rgba(254, 243, 199, ${0.95 * alpha * edgeFade})`;
-          ctx.lineWidth = Math.max(2, radius * 0.045);
+          // Dark bronze bevel shadow for forged-metal weight
+          ctx.strokeStyle = `rgba(120, 53, 15, ${0.88 * linkAlpha})`;
+          ctx.lineWidth = Math.max(3.4, radius * 0.072);
           ctx.beginPath();
-          ctx.ellipse(0, 0, linkLen * 0.48, linkHalfW, 0, 0, Math.PI * 2);
+          ctx.ellipse(0, 0, linkLen * 0.46, linkHalfW, 0, 0, Math.PI * 2);
           ctx.stroke();
 
-          ctx.strokeStyle = `rgba(245, 158, 11, ${0.85 * alpha * edgeFade})`;
-          ctx.lineWidth = Math.max(1.2, radius * 0.025);
+          // Forged gold body
+          ctx.strokeStyle = `rgba(245, 158, 11, ${0.98 * linkAlpha})`;
+          ctx.lineWidth = Math.max(2.2, radius * 0.048);
           ctx.beginPath();
-          ctx.ellipse(0, 0, linkLen * 0.36, linkHalfW * 0.65, 0, 0, Math.PI * 2);
+          ctx.ellipse(0, 0, linkLen * 0.46, linkHalfW, 0, 0, Math.PI * 2);
+          ctx.stroke();
+
+          // Specular sunlit highlight
+          ctx.strokeStyle = `rgba(254, 249, 195, ${0.92 * linkAlpha})`;
+          ctx.lineWidth = Math.max(1.1, radius * 0.022);
+          ctx.beginPath();
+          ctx.ellipse(0, -linkHalfW * 0.12, linkLen * 0.38, linkHalfW * 0.78, 0, Math.PI * 1.1, Math.PI * 1.9);
           ctx.stroke();
         } else {
-          // Edge-on connecting link
-          ctx.strokeStyle = `rgba(216, 180, 254, ${0.92 * alpha * edgeFade})`;
-          ctx.lineWidth = Math.max(2.6, radius * 0.055);
+          // Edge-on forged connector bar
+          ctx.strokeStyle = `rgba(120, 53, 15, ${0.9 * linkAlpha})`;
+          ctx.lineWidth = Math.max(4, radius * 0.082);
           ctx.lineCap = 'round';
           ctx.beginPath();
-          ctx.moveTo(-linkLen * 0.35, 0);
-          ctx.lineTo(linkLen * 0.35, 0);
+          ctx.moveTo(-linkLen * 0.32, 0);
+          ctx.lineTo(linkLen * 0.32, 0);
+          ctx.stroke();
+
+          ctx.strokeStyle = `rgba(253, 224, 71, ${0.98 * linkAlpha})`;
+          ctx.lineWidth = Math.max(2.2, radius * 0.046);
+          ctx.beginPath();
+          ctx.moveTo(-linkLen * 0.3, 0);
+          ctx.lineTo(linkLen * 0.3, 0);
           ctx.stroke();
         }
         ctx.restore();
       }
+
+      // Outer golden anchor rivet on the celestial perimeter ring
+      const anchorR = Math.max(3.5, radius * 0.068);
+      ctx.fillStyle = `rgba(254, 243, 199, ${0.96 * alpha})`;
+      ctx.strokeStyle = `rgba(180, 83, 9, ${0.95 * alpha})`;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(outerX, 0, anchorR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
 
       ctx.restore();
     };
@@ -1130,139 +1161,162 @@ const HoldPersonChainsEffect: React.FC<{
         return;
       }
 
-      const fadeIn = Math.min(1, elapsed / 0.18);
+      const fadeIn = Math.min(1, elapsed / 0.16);
       const fadeOut = isLooping ? 1 : Math.max(0, Math.min(1, (totalDuration - elapsed) / 0.55));
       const masterAlpha = fadeIn * fadeOut;
-      const pulse = 0.85 + 0.15 * Math.sin(elapsed * 5.2);
+      const pulse = 0.86 + 0.14 * Math.sin(elapsed * 4.8);
 
-      // Contracting lock-in animation during the first 0.42s
-      const slamT = Math.min(1, elapsed / 0.42);
-      const easeOutBack = 1 + 0.18 * Math.pow(slamT - 1, 3) + 0.18 * Math.pow(slamT - 1, 2);
-      const ringScale = 1.45 - 0.45 * Math.min(1.06, slamT < 1 ? slamT * (2 - slamT) : easeOutBack);
+      // Seal slam-in during first 0.36s
+      const slamT = Math.min(1, elapsed / 0.36);
+      const ringScale = 1.28 - 0.28 * (1 - Math.pow(1 - slamT, 3));
 
       ctx.clearRect(0, 0, canvasSize, canvasSize);
 
-      // 1. Stasis energy field glow behind the chains
-      const bgGrad = ctx.createRadialGradient(center, center, radius * 0.15, center, center, radius * 1.15);
-      bgGrad.addColorStop(0, `rgba(251, 191, 36, ${0.14 * masterAlpha * pulse})`);
-      bgGrad.addColorStop(0.55, `rgba(168, 85, 247, ${0.18 * masterAlpha})`);
-      bgGrad.addColorStop(0.88, `rgba(245, 158, 11, ${0.24 * masterAlpha})`);
-      bgGrad.addColorStop(1, 'rgba(168, 85, 247, 0)');
+      // 1. Warm radiant golden sanctuary glow directly beneath the target
+      const bgGrad = ctx.createRadialGradient(center, center, radius * 0.1, center, center, radius * 1.18);
+      bgGrad.addColorStop(0, `rgba(254, 249, 195, ${0.26 * masterAlpha * pulse})`);
+      bgGrad.addColorStop(0.5, `rgba(245, 158, 11, ${0.2 * masterAlpha * pulse})`);
+      bgGrad.addColorStop(0.85, `rgba(217, 119, 6, ${0.14 * masterAlpha})`);
+      bgGrad.addColorStop(1, 'rgba(217, 119, 6, 0)');
       ctx.fillStyle = bgGrad;
       ctx.beginPath();
-      ctx.arc(center, center, radius * 1.15, 0, Math.PI * 2);
+      ctx.arc(center, center, radius * 1.18, 0, Math.PI * 2);
       ctx.fill();
 
-      // 2. Counter-rotating golden & violet arcane binding rings
+      // 2. Pulsing Celestial Seal Glyph beneath the target
       ctx.save();
       ctx.translate(center, center);
       ctx.scale(ringScale, ringScale);
 
-      // Outer golden rune ring
+      // Outer celestial ring (slow clockwise rotation)
       ctx.save();
-      ctx.rotate(elapsed * 0.65);
-      ctx.strokeStyle = `rgba(251, 191, 36, ${0.82 * masterAlpha})`;
-      ctx.lineWidth = Math.max(2.2, radius * 0.045);
-      ctx.setLineDash([12, 7, 4, 7]);
+      ctx.rotate(elapsed * 0.35);
+      ctx.strokeStyle = `rgba(251, 191, 36, ${0.88 * masterAlpha * pulse})`;
+      ctx.lineWidth = Math.max(2.2, radius * 0.044);
       ctx.beginPath();
-      ctx.arc(0, 0, radius * 1.02, 0, Math.PI * 2);
+      ctx.arc(0, 0, radius * 1.04, 0, Math.PI * 2);
       ctx.stroke();
 
-      // 8 anchor rune notches around perimeter
+      // Sacred dashed halo ring
+      ctx.strokeStyle = `rgba(254, 240, 138, ${0.72 * masterAlpha})`;
+      ctx.lineWidth = Math.max(1.4, radius * 0.026);
+      ctx.setLineDash([10, 6, 3, 6]);
+      ctx.beginPath();
+      ctx.arc(0, 0, radius * 0.94, 0, Math.PI * 2);
+      ctx.stroke();
       ctx.setLineDash([]);
-      for (let i = 0; i < 8; i++) {
-        const a = (i / 8) * Math.PI * 2;
-        const rx = Math.cos(a) * radius * 1.02;
-        const ry = Math.sin(a) * radius * 1.02;
-        ctx.fillStyle = `rgba(254, 240, 138, ${0.95 * masterAlpha})`;
+
+      // 8-pointed celestial sun-star glyph inscribed inside the seal
+      ctx.strokeStyle = `rgba(253, 224, 71, ${0.52 * masterAlpha * pulse})`;
+      ctx.lineWidth = Math.max(1.3, radius * 0.024);
+      for (let pass = 0; pass < 2; pass++) {
         ctx.beginPath();
-        ctx.arc(rx, ry, Math.max(2.5, radius * 0.05), 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.restore();
-
-      // Inner counter-rotating violet hexagram stasis ring
-      ctx.save();
-      ctx.rotate(-elapsed * 0.9);
-      ctx.strokeStyle = `rgba(192, 132, 252, ${0.72 * masterAlpha * pulse})`;
-      ctx.lineWidth = Math.max(1.8, radius * 0.035);
-      ctx.beginPath();
-      ctx.arc(0, 0, radius * 0.84, 0, Math.PI * 2);
-      ctx.stroke();
-
-      // Subtle arcane diamond frame
-      ctx.strokeStyle = `rgba(251, 191, 36, ${0.38 * masterAlpha})`;
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      for (let i = 0; i <= 6; i++) {
-        const a = (i / 6) * Math.PI * 2;
-        const px = Math.cos(a) * radius * 0.84;
-        const py = Math.sin(a) * radius * 0.84;
-        if (i === 0) ctx.moveTo(px, py);
-        else ctx.lineTo(px, py);
-      }
-      ctx.stroke();
-      ctx.restore();
-
-      ctx.restore();
-
-      // 3. Interlocking spectral binding chains whipping across the target
-      chainAngles.forEach((angle, idx) => {
-        const delay = 0.08 + idx * 0.07;
-        const cProg = Math.max(0, Math.min(1, (elapsed - delay) / 0.28));
-        drawChainBand(angle, cProg, pulse, masterAlpha);
-      });
-
-      // 4. Snap-lock flash burst right when chains finish locking (around 0.42s)
-      if (elapsed >= 0.35 && elapsed <= 0.85) {
-        const burstU = (elapsed - 0.35) / 0.5;
-        const inv = 1 - burstU;
-        ctx.strokeStyle = `rgba(254, 240, 138, ${0.88 * inv * masterAlpha})`;
-        ctx.lineWidth = Math.max(1.5, 4 * inv);
-        ctx.beginPath();
-        ctx.arc(center, center, radius * (0.3 + burstU * 1.15), 0, Math.PI * 2);
+        const offset = pass * (Math.PI / 4);
+        for (let i = 0; i <= 4; i++) {
+          const a = offset + (i / 4) * Math.PI * 2;
+          const px = Math.cos(a) * radius * 0.88;
+          const py = Math.sin(a) * radius * 0.88;
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
         ctx.stroke();
       }
+      ctx.restore();
 
-      // 5. Central glowing arcane binding sigil (lock knot where chains intersect)
-      if (elapsed > 0.32) {
-        const lockAlpha = Math.min(1, (elapsed - 0.32) / 0.2) * masterAlpha;
-        const lockR = Math.max(7, radius * 0.18);
-        const lockGrad = ctx.createRadialGradient(center, center, 0, center, center, lockR * 1.8);
-        lockGrad.addColorStop(0, `rgba(255, 255, 255, ${0.95 * lockAlpha})`);
-        lockGrad.addColorStop(0.45, `rgba(251, 191, 36, ${0.85 * lockAlpha * pulse})`);
-        lockGrad.addColorStop(1, 'rgba(168, 85, 247, 0)');
-        ctx.fillStyle = lockGrad;
+      // Inner counter-rotating radiant ring
+      ctx.save();
+      ctx.rotate(-elapsed * 0.55);
+      ctx.strokeStyle = `rgba(254, 243, 199, ${0.75 * masterAlpha * pulse})`;
+      ctx.lineWidth = Math.max(1.6, radius * 0.03);
+      ctx.setLineDash([6, 8]);
+      ctx.beginPath();
+      ctx.arc(0, 0, radius * 0.64, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+
+      ctx.restore();
+
+      // 3. Heavy forged golden chains snapping inward from the four diagonal corners
+      chainCornerAngles.forEach((angle, idx) => {
+        const delay = 0.04 + idx * 0.055;
+        const cProg = Math.max(0, Math.min(1, (elapsed - delay) / 0.26));
+        drawDiagonalForgedChain(angle, cProg, pulse, masterAlpha);
+      });
+
+      // 4. Crisp metallic chain-lock flash burst when the 4 chains slam shut (0.30s–0.78s)
+      if (elapsed >= 0.3 && elapsed <= 0.78) {
+        const burstU = (elapsed - 0.3) / 0.48;
+        const inv = 1 - burstU;
+
+        // Expanding radiant gold shockwave ring
+        ctx.strokeStyle = `rgba(255, 251, 235, ${0.95 * inv * masterAlpha})`;
+        ctx.lineWidth = Math.max(1.6, 4.5 * inv);
         ctx.beginPath();
-        ctx.arc(center, center, lockR * 1.8, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.arc(center, center, radius * (0.18 + burstU * 1.18), 0, Math.PI * 2);
+        ctx.stroke();
 
-        // Crisp glowing diamond seal
+        // Crisp 4-point metallic cross-flare at the lock point
         ctx.save();
         ctx.translate(center, center);
-        ctx.rotate(Math.PI / 4);
-        ctx.strokeStyle = `rgba(254, 243, 199, ${0.95 * lockAlpha})`;
-        ctx.lineWidth = 2;
-        ctx.strokeRect(-lockR * 0.55, -lockR * 0.55, lockR * 1.1, lockR * 1.1);
+        ctx.strokeStyle = `rgba(255, 255, 255, ${0.92 * inv * masterAlpha})`;
+        ctx.lineWidth = Math.max(1.5, 3.2 * inv);
+        ctx.lineCap = 'round';
+        const rayLen = radius * (0.32 + 0.55 * Math.sin(burstU * Math.PI));
+        for (let r = 0; r < 4; r++) {
+          const a = (r * Math.PI) / 2;
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(Math.cos(a) * rayLen, Math.sin(a) * rayLen);
+          ctx.stroke();
+        }
         ctx.restore();
       }
 
-      // 6. Crackling golden-violet stasis sparks
-      for (const sp of sparks) {
-        const a = sp.angle + elapsed * sp.speed * 0.55;
-        const r = sp.dist * (0.92 + 0.08 * Math.sin(elapsed * 4 + sp.phase));
-        const sx = center + Math.cos(a) * r;
-        const sy = center + Math.sin(a) * r;
-        const flicker = Math.max(0, Math.sin(elapsed * 7 + sp.phase));
-        if (flicker > 0.25) {
-          ctx.fillStyle =
-            sp.phase > Math.PI
-              ? `rgba(254, 240, 138, ${flicker * masterAlpha})`
-              : `rgba(216, 180, 254, ${flicker * masterAlpha})`;
-          ctx.beginPath();
-          ctx.arc(sx, sy, sp.size * flicker, 0, Math.PI * 2);
-          ctx.fill();
-        }
+      // 5. Central radiant golden lock medallion where the 4 chains bind
+      if (elapsed > 0.28) {
+        const lockAlpha = Math.min(1, (elapsed - 0.28) / 0.18) * masterAlpha;
+        const lockR = Math.max(8, radius * 0.19);
+        const lockGrad = ctx.createRadialGradient(center, center, 0, center, center, lockR * 2.1);
+        lockGrad.addColorStop(0, `rgba(255, 255, 255, ${0.98 * lockAlpha})`);
+        lockGrad.addColorStop(0.4, `rgba(253, 224, 71, ${0.88 * lockAlpha * pulse})`);
+        lockGrad.addColorStop(0.75, `rgba(245, 158, 11, ${0.42 * lockAlpha})`);
+        lockGrad.addColorStop(1, 'rgba(245, 158, 11, 0)');
+        ctx.fillStyle = lockGrad;
+        ctx.beginPath();
+        ctx.arc(center, center, lockR * 2.1, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Forged golden lock ring + inner diamond seal
+        ctx.save();
+        ctx.translate(center, center);
+        ctx.strokeStyle = `rgba(254, 243, 199, ${0.96 * lockAlpha})`;
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.arc(0, 0, lockR * 0.72, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.rotate(Math.PI / 4);
+        ctx.strokeStyle = `rgba(251, 191, 36, ${0.95 * lockAlpha})`;
+        ctx.lineWidth = 1.8;
+        ctx.strokeRect(-lockR * 0.44, -lockR * 0.44, lockR * 0.88, lockR * 0.88);
+        ctx.restore();
+      }
+
+      // 6. Floating golden radiant motes
+      for (const m of motes) {
+        const a = m.angle + elapsed * m.driftSpeed * 0.35;
+        const r = m.dist * (0.9 + 0.1 * Math.sin(elapsed * 2.6 + m.phase));
+        const mx = center + Math.cos(a) * r;
+        const my = center + Math.sin(a) * r - ((elapsed * 12 * m.driftSpeed) % (radius * 0.32));
+        const shimmer = 0.3 + 0.7 * Math.max(0, Math.sin(elapsed * 5.5 + m.phase));
+        ctx.fillStyle =
+          m.phase > Math.PI
+            ? `rgba(255, 251, 235, ${shimmer * masterAlpha})`
+            : `rgba(253, 224, 71, ${shimmer * masterAlpha})`;
+        ctx.beginPath();
+        ctx.arc(mx, my, m.size * (0.65 + 0.35 * shimmer), 0, Math.PI * 2);
+        ctx.fill();
       }
 
       rafId = requestAnimationFrame(tick);

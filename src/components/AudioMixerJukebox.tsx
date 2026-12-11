@@ -56,7 +56,7 @@ function loadSavedJukeboxState(): JukeboxSyncState {
     if (!raw) return DEFAULT_JUKEBOX_STATE;
     const parsed = JSON.parse(raw);
     return {
-      masterVolume: typeof parsed.masterVolume === 'number' ? parsed.masterVolume : 0.75,
+      masterVolume: typeof parsed.masterVolume === 'number' ? parsed.masterVolume : 0.5,
       isMasterMuted: Boolean(parsed.isMasterMuted),
       activeTrackVolumes: parsed.activeTrackVolumes || {},
       customTracks: Array.isArray(parsed.customTracks) ? parsed.customTracks : [],
@@ -86,7 +86,7 @@ export function useAudioMixerJukebox(options: {
     gridSize,
     walls = [],
     localMuted = false,
-    localVolume = 0.85
+    localVolume = 0.5
   } = options;
 
   const [jukeboxState, setJukeboxState] = useState<JukeboxSyncState>(() => loadSavedJukeboxState());
@@ -292,7 +292,7 @@ export function useAudioMixerJukebox(options: {
   const handleRemoteJukeboxSync = useCallback((incoming: JukeboxSyncState) => {
     if (!incoming) return;
     setJukeboxState({
-      masterVolume: typeof incoming.masterVolume === 'number' ? incoming.masterVolume : 0.75,
+      masterVolume: typeof incoming.masterVolume === 'number' ? incoming.masterVolume : 0.5,
       isMasterMuted: Boolean(incoming.isMasterMuted),
       activeTrackVolumes: incoming.activeTrackVolumes || {},
       customTracks: Array.isArray(incoming.customTracks) ? incoming.customTracks : [],

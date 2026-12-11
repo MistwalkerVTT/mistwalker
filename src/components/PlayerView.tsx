@@ -90,7 +90,7 @@ import { getAuraVideoUrl } from '../effects/db/tokenFxMap';
 import homeBackgroundImage from '../assets/images/home_background.jpg';
 import sceneBackdropImage from '../assets/images/scene_backdrop.jpg';
 import { base64AudioToBlob, getNarrationVoice } from '../services/audioNarrationService';
-import { isMistwalker3DEnabled, Mistwalker3DModeToggle, Mistwalker3DViewportHost } from '../integrations/mistwalker3d/Mistwalker3DBridge';
+import { getInitialRenderMode, isMistwalker3DEnabled, Mistwalker3DModeToggle, Mistwalker3DViewportHost, persistRenderMode } from '../integrations/mistwalker3d/Mistwalker3DBridge';
 import {
   DEFAULT_CHARACTERS,
   resolveTokenCharacterStats,
@@ -1975,7 +1975,11 @@ export default function PlayerView() {
   const [syncedMapShaderConfig, setSyncedMapShaderConfig] = useState<MapShaderPreset | null>(() => initialBackup?.mapShaderConfig ?? null);
   const [boardWeatherEffect, setBoardWeatherEffect] = useState<WeatherEffectType>(() => initialBackup?.boardWeatherEffect || 'none');
   const [roomAnnotations, setRoomAnnotations] = useState<RoomAnnotation[]>(() => Array.isArray(initialBackup?.roomAnnotations) ? normalizeRoomAnnotations(initialBackup.roomAnnotations) : []);
-  const [renderMode, setRenderMode] = useState<'2d' | '3d'>('2d');
+  const [renderMode, setRenderMode] = useState<'2d' | '3d'>(() => getInitialRenderMode('player'));
+  const handleRenderModeChange = useCallback((mode: '2d' | '3d') => {
+    persistRenderMode('player', mode);
+    setRenderMode(mode);
+  }, []);
   const [scene3d, setScene3d] = useState<any>(() => (initialBackup as any)?.scene3d || undefined);
 
   // Dynamic JB2A Animated Spell & Visual Effects State
@@ -3248,7 +3252,7 @@ export default function PlayerView() {
         if (!Number.isNaN(parsed)) return Math.max(0, Math.min(1, parsed));
       }
     } catch {}
-    return 0.85;
+    return 0.5;
   });
   const isAudioMutedRef = useRef(isAudioMuted);
   const playerVolumeRef = useRef(playerVolume);
@@ -10249,7 +10253,7 @@ export default function PlayerView() {
       {isMistwalker3DEnabled && (
         <Mistwalker3DModeToggle
           renderMode={renderMode}
-          onRenderModeChange={setRenderMode}
+          onRenderModeChange={handleRenderModeChange}
           compact
           className={`fixed top-3 z-[60] pointer-events-auto transition-all ${
             !isUiMinimized && combatState.showCombatTracker && combatState.combatants.length > 0
@@ -10262,7 +10266,7 @@ export default function PlayerView() {
       {isMistwalker3DEnabled && renderMode === '3d' && (
         <div className="absolute inset-0 z-[25] bg-zinc-950 flex">
           <Mistwalker3DViewportHost
-            onFallbackTo2D={() => setRenderMode('2d')}
+            onFallbackTo2D={() => handleRenderModeChange('2d')}
             sceneId={activeSceneInfo?.sceneId || 'player_scene'}
             sceneTitle={activeSceneInfo?.sceneTitle || 'MistWalker 3D'}
             mapUrl={imageFile || activeSceneInfo?.mapUrl || undefined}
@@ -10331,6 +10335,7 @@ export default function PlayerView() {
       {/* ========================================================= */}
       {/* Fullscreen Konva Stage Canvas                              */}
       {/* ========================================================= */}
+      {!(isMistwalker3DEnabled && renderMode === '3d') && (
       <Stage
         ref={stageRef}
         width={dimensions.width}
@@ -10642,6 +10647,7 @@ export default function PlayerView() {
           gridSize={gridSize}
         />
       </Stage>
+      )}
 
       {/* Native GPU-Accelerated JB2A DOM Video Overlay Layer */}
       <DomEffectOverlay
