@@ -21,6 +21,7 @@ interface Viewport3DErrorBoundaryProps {
 interface Viewport3DErrorBoundaryState {
   hasError: boolean;
   errorMessage: string;
+  autoRetried: boolean;
 }
 
 class Viewport3DErrorBoundary extends React.Component<
@@ -29,10 +30,10 @@ class Viewport3DErrorBoundary extends React.Component<
 > {
   constructor(props: Viewport3DErrorBoundaryProps) {
     super(props);
-    this.state = { hasError: false, errorMessage: '' };
+    this.state = { hasError: false, errorMessage: '', autoRetried: false };
   }
 
-  static getDerivedStateFromError(error: Error): Viewport3DErrorBoundaryState {
+  static getDerivedStateFromError(error: Error): Partial<Viewport3DErrorBoundaryState> {
     return {
       hasError: true,
       errorMessage: error?.message || 'Unexpected 3D viewport error',
@@ -41,6 +42,13 @@ class Viewport3DErrorBoundary extends React.Component<
 
   componentDidCatch(error: Error, info: React.ErrorInfo) {
     console.error('[MistWalker 3D] Viewport ErrorBoundary caught:', error, info);
+    // One automatic soft-recovery retry for transient WebGL/chunk hiccups so users stay in 3D
+    if (!this.state.autoRetried) {
+      window.setTimeout(() => {
+        this.setState({ hasError: false, errorMessage: '', autoRetried: true });
+        this.props.onRetry();
+      }, 400);
+    }
   }
 
   handleRetry = () => {
@@ -148,6 +156,36 @@ declare const __MISTWALKER_3D_ENABLED__: boolean | undefined;
  */
 export const isMistwalker3DEnabled: boolean =
   typeof __MISTWALKER_3D_ENABLED__ !== 'undefined' && Boolean(__MISTWALKER_3D_ENABLED__);
+
+const RENDER_MODE_STORAGE_PREFIX = 'mw_render_mode_';
+
+/**
+ * Restores the user's last explicitly selected viewport mode ('2d' | '3d') for DM or Player view.
+ * Always falls back to '2d' if 3D is not enabled in the current build.
+ */
+export function getInitialRenderMode(role: 'dm' | 'player'): '2d' | '3d' {
+  if (!isMistwalker3DEnabled || typeof window === 'undefined') return '2d';
+  try {
+    const saved = window.localStorage.getItem(`${RENDER_MODE_STORAGE_PREFIX}${role}`);
+    if (saved === '3d' || saved === '2d') return saved;
+  } catch {
+    // Ignore storage access errors in restricted iframes/private browsing
+  }
+  return '2d';
+}
+
+/**
+ * Persists the user's explicit 2D/3D viewport mode selection so refreshes, reloads,
+ * and crash recoveries restore the last selected mode.
+ */
+export function persistRenderMode(role: 'dm' | 'player', mode: '2d' | '3d'): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(`${RENDER_MODE_STORAGE_PREFIX}${role}`, mode);
+  } catch {
+    // Ignore storage quota/access errors
+  }
+}
 
 const LazyDungeon3DViewport = React.lazy(() =>
   import('@mistwalker/3d').then((m) => ({ default: m.Dungeon3DViewport }))
