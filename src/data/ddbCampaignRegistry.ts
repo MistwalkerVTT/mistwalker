@@ -113,6 +113,9 @@ export const KNOWN_DDB_CHARACTER_TO_CAMPAIGN: Record<string, { campaignId: strin
 
   // Osmorton — Active Session (8290280)
   '174297171': { campaignId: '8290280', campaignTitle: 'Osmorton', playerName: 'Cudder1' },
+  '174275318': { campaignId: '8290280', campaignTitle: 'Osmorton', playerName: 'NorahTheExplorah' },
+  '174199501': { campaignId: '8290280', campaignTitle: 'Osmorton', playerName: 'Perethorn' },
+  '174541301': { campaignId: '8290280', campaignTitle: 'Osmorton', playerName: 'Dr_Goofith' },
 
   // Strixhaven (3926123)
   '92172901': { campaignId: '3926123', campaignTitle: 'Strixhaven', playerName: 'Rasp' },
@@ -224,7 +227,7 @@ export function resolveCharacterCampaign(
       isPrimaryCampaign: true
     };
   }
-  if (lowerName === 'rum' || lowerName.startsWith('rum ') || lowerName.includes('rumble') || lowerName.includes('bracken merryweather') || lowerName.includes('persephone') || lowerName.includes('dawnblossom') || lowerName.includes('gadgmoid') || lowerName.includes('ipax') || lowerName.includes('wulken') || lowerName.includes('haverstaad') || String(char.id || '').includes('rum')) {
+  if (lowerName === 'rum' || lowerName.startsWith('rum ') || lowerName.includes('rumble') || lowerName.includes('bracken merryweather') || lowerName.includes('percy') || lowerName.includes('persephone') || lowerName === 'flick' || lowerName.includes('dawnblossom') || lowerName.includes('gadgmoid') || lowerName.includes('ipax') || lowerName.includes('wulken') || lowerName.includes('haverstaad') || String(char.id || '').includes('rum')) {
     return {
       campaignId: '8290280',
       campaignTitle: 'Osmorton',

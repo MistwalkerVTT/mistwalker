@@ -41,6 +41,8 @@ const LEGACY_PARTY_CHAR_IDS = new Set([
 // Custom local portraits that always take priority over D&D Beyond default avatars
 const CUSTOM_DDB_AVATAR_OVERRIDES = {
   '174297171': '/assets/tokens/osmorton/bracken_merryweather.jpg',
+  '174275318': '/assets/tokens/osmorton/persephone_marigold_dawnblossom.jpg',
+  '174199501': '/assets/tokens/osmorton/wulken_haverstaad.jpg',
 };
 
 // Pre-registered Osmorton heroes awaiting D&D Beyond campaign 8290280 linkage
@@ -48,8 +50,8 @@ const PENDING_PARTY_MEMBERS = [
   {
     placeholderId: 'char_osmorton_persephone',
     tokenKey: 'persephone',
-    name: 'Persephone Marigold Dawnblossom',
-    matchKeywords: ['persephone', 'dawnblossom'],
+    name: 'Percy',
+    matchKeywords: ['percy', 'persephone', 'dawnblossom'],
     avatarUrl: '/assets/tokens/osmorton/persephone_marigold_dawnblossom.jpg',
     preferCustomAvatar: true,
     race: 'Humanoid',
