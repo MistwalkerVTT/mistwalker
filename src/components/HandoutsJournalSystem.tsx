@@ -49,6 +49,46 @@ import {
 import { uploadAndRegisterAsset } from '../lib/firebase';
 
 const STORAGE_KEY = 'mistwalker_handouts_journal_v1';
+const PLAYER_KEPT_HANDOUTS_PREFIX = 'mistwalker_player_kept_handouts_v1_';
+
+function getPlayerVaultKey(characterName?: string | null): string {
+  const clean = (characterName || 'party')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '') || 'party';
+  return `${PLAYER_KEPT_HANDOUTS_PREFIX}${clean}`;
+}
+
+function loadPlayerKeptHandouts(characterName?: string | null): HandoutItem[] {
+  try {
+    const raw = localStorage.getItem(getPlayerVaultKey(characterName));
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function savePlayerKeptHandouts(characterName: string | null | undefined, handouts: HandoutItem[]) {
+  try {
+    localStorage.setItem(getPlayerVaultKey(characterName), JSON.stringify(handouts));
+  } catch {}
+}
+
+function mergeKeptHandouts(existingKept: HandoutItem[], incomingVisible: HandoutItem[]): HandoutItem[] {
+  const map = new Map<string, HandoutItem>();
+  for (const h of existingKept) {
+    if (h?.id) map.set(h.id, { ...h, isSharedWithParty: true });
+  }
+  for (const h of incomingVisible) {
+    if (h?.id) {
+      map.set(h.id, { ...h, isSharedWithParty: true });
+    }
+  }
+  return Array.from(map.values()).sort((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0));
+}
 
 /**
  * Synthesizes a subtle parchment / chime sound effect using Web Audio API
@@ -186,6 +226,28 @@ export function useHandoutsJournalSystem(options: {
     latestCharNameRef.current = currentCharacterName;
   }, [currentCharacterName]);
 
+  // Hydrate this player's personal kept-handouts vault whenever they claim/switch characters
+  useEffect(() => {
+    if (role !== 'player') return;
+    const kept = loadPlayerKeptHandouts(currentCharacterName);
+    if (kept.length === 0) return;
+    setState((prev) => {
+      const map = new Map<string, HandoutItem>();
+      prev.handouts.forEach((h) => {
+        if (h?.id) map.set(h.id, h);
+      });
+      kept.forEach((h) => {
+        if (h?.id && !map.has(h.id)) {
+          map.set(h.id, { ...h, isSharedWithParty: true });
+        }
+      });
+      return {
+        ...prev,
+        handouts: Array.from(map.values())
+      };
+    });
+  }, [role, currentCharacterName]);
+
   // Whenever the active chapter changes or chapterHandouts are provided from campaign doc, merge them in
   useEffect(() => {
     if (!chapterHandouts || chapterHandouts.length === 0) return;
@@ -244,7 +306,30 @@ export function useHandoutsJournalSystem(options: {
       let shouldFlagUnread = false;
 
       setState((prev) => {
-        const nextHandouts = Array.isArray(payload.handouts) ? payload.handouts : prev.handouts;
+        let nextHandouts = Array.isArray(payload.handouts) ? payload.handouts : prev.handouts;
+
+        // In Player View, NEVER lose handouts already received & kept in this player's customized journal
+        if (role === 'player' && Array.isArray(payload.handouts)) {
+          const existingKept = loadPlayerKeptHandouts(charName);
+          const incomingVisible = payload.handouts
+            .filter((h) => isHandoutVisibleToPlayer(h, 'player', charName))
+            .map((h) => ({ ...h, isSharedWithParty: true }));
+          const mergedKept = mergeKeptHandouts(existingKept, incomingVisible);
+          savePlayerKeptHandouts(charName, mergedKept);
+
+          const byId = new Map<string, HandoutItem>();
+          payload.handouts.forEach((h) => {
+            if (h?.id) byId.set(h.id, h);
+          });
+          mergedKept.forEach((h) => {
+            if (h?.id) {
+              // Ensure kept handouts stay visible even if unshared or cleared on a scene change
+              byId.set(h.id, { ...h, isSharedWithParty: true });
+            }
+          });
+          nextHandouts = Array.from(byId.values());
+        }
+
         const nextQuests = Array.isArray(payload.quests) ? payload.quests : prev.quests;
         const nextJournalEntries = Array.isArray(payload.journalEntries) ? payload.journalEntries : prev.journalEntries;
 
@@ -311,36 +396,49 @@ export function useHandoutsJournalSystem(options: {
         return;
       }
 
-      setState((prev) => {
-        const exists = prev.handouts.some((h) => h.id === presentation.handout.id);
-        const nextHandouts = exists
-          ? prev.handouts.map((h) => (h.id === presentation.handout.id ? presentation.handout : h))
-          : [presentation.handout, ...prev.handouts];
-        return {
-          ...prev,
-          handouts: nextHandouts,
-          activePresentation: presentation
-        };
-      });
-
-      setInspectedHandout(presentation.handout);
-      setHasUnreadUpdate(true);
-      playHandoutSound('reveal');
-      if (role === 'player' && latestCharNameRef.current && socketRef.current?.connected) {
-        socketRef.current.emit('HANDOUT_VIEWED', {
-          handoutId: presentation.handout.id,
-          characterName: latestCharNameRef.current
-        });
-      }
+      const charName = latestCharNameRef.current;
       const targets =
         presentation.targetCharacterNames && presentation.targetCharacterNames.length > 0
           ? presentation.targetCharacterNames
           : presentation.handout.visibleToCharacterNames || [];
+      const keptHandout: HandoutItem = {
+        ...presentation.handout,
+        isSharedWithParty: true,
+        ...(targets.length > 0 ? { visibleToCharacterNames: targets } : {})
+      };
+
+      if (role === 'player') {
+        const existingKept = loadPlayerKeptHandouts(charName);
+        const mergedKept = mergeKeptHandouts(existingKept, [keptHandout]);
+        savePlayerKeptHandouts(charName, mergedKept);
+      }
+
+      setState((prev) => {
+        const exists = prev.handouts.some((h) => h.id === keptHandout.id);
+        const nextHandouts = exists
+          ? prev.handouts.map((h) => (h.id === keptHandout.id ? keptHandout : h))
+          : [keptHandout, ...prev.handouts];
+        return {
+          ...prev,
+          handouts: nextHandouts,
+          activePresentation: { ...presentation, handout: keptHandout }
+        };
+      });
+
+      setInspectedHandout(keptHandout);
+      setHasUnreadUpdate(true);
+      playHandoutSound('reveal');
+      if (role === 'player' && charName && socketRef.current?.connected) {
+        socketRef.current.emit('HANDOUT_VIEWED', {
+          handoutId: keptHandout.id,
+          characterName: charName
+        });
+      }
       const isPrivate = targets.length > 0;
       toast.info(
         isPrivate
-          ? `🔒 Private Handout Received: "${presentation.handout.title}"`
-          : `📜 Handout Revealed: "${presentation.handout.title}"`
+          ? `🔒 Private Handout Saved to Journal: "${keptHandout.title}"`
+          : `📜 Handout Saved to Journal: "${keptHandout.title}"`
       );
     },
     [role, socketRef]
@@ -2691,7 +2789,69 @@ export const HandoutsJournalModal: React.FC<{
         {/* ========================================================= */}
         {activeTab === 'journal' && (
           <div className="flex-1 flex flex-col md:flex-row overflow-hidden">
-            <div className="flex-1 overflow-y-auto p-5 space-y-3">
+            <div className="flex-1 overflow-y-auto p-5 space-y-4">
+              {/* Collected Handouts Kept in This Player's Customized Journal */}
+              {handouts.length > 0 && (
+                <div className="space-y-2.5 pb-4 border-b border-zinc-800/80">
+                  <div className="flex items-center justify-between">
+                    <div className="text-xs font-mono uppercase tracking-wider text-amber-400 font-bold flex items-center gap-1.5">
+                      <Scroll className="w-3.5 h-3.5" />
+                      {role === 'player' && currentCharacterName
+                        ? `${currentCharacterName}'s Saved Handouts (${handouts.length})`
+                        : `Collected Handouts (${handouts.length})`}
+                    </div>
+                    <span className="text-[10px] font-mono text-zinc-500">
+                      Click any handout to open &amp; zoom
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {handouts.map((h) => {
+                      const isPrivate = Boolean(h.visibleToCharacterNames && h.visibleToCharacterNames.length > 0);
+                      return (
+                        <button
+                          key={`journal-handout-${h.id}`}
+                          type="button"
+                          onClick={() => {
+                            onSelectHandout(h);
+                            setActiveTab('handouts');
+                          }}
+                          className="group text-left p-2.5 rounded-2xl bg-zinc-900/90 hover:bg-amber-950/30 border border-zinc-800 hover:border-amber-500/50 transition flex items-center gap-3 cursor-pointer"
+                        >
+                          {h.imageUrl ? (
+                            <img
+                              src={h.imageUrl}
+                              alt={h.title}
+                              className="w-12 h-12 rounded-xl object-cover border border-zinc-700 shrink-0"
+                            />
+                          ) : (
+                            <div className="w-12 h-12 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center shrink-0">
+                              <Scroll className="w-5 h-5 text-amber-400" />
+                            </div>
+                          )}
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5">
+                              <span className="text-xs font-bold text-white group-hover:text-amber-200 truncate">
+                                {h.title}
+                              </span>
+                              {isPrivate && (
+                                <span className="px-1.5 py-0.5 rounded bg-fuchsia-500/20 text-fuchsia-300 border border-fuchsia-500/40 text-[9px] font-mono font-bold shrink-0">
+                                  🔒 PRIVATE
+                                </span>
+                              )}
+                            </div>
+                            {h.content && (
+                              <p className="text-[11px] text-zinc-400 line-clamp-2 mt-0.5 leading-snug">
+                                {h.content}
+                              </p>
+                            )}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
               {journalEntries.length === 0 ? (
                 <div className="text-center py-16 text-zinc-500 font-mono text-sm">
                   No shared party notes yet. Players and the DM can record clues, NPCs, and locations here.

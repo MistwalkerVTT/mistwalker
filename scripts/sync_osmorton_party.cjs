@@ -38,6 +38,11 @@ const LEGACY_PARTY_CHAR_IDS = new Set([
   '64771104',
 ]);
 
+// Characters in campaign 8290280 to ignore (e.g. blank/unassigned slots)
+const EXCLUDED_DDB_CHAR_IDS = new Set([
+  '174529946', // SWITCH540's blank character
+]);
+
 // Custom local portraits that always take priority over D&D Beyond default avatars
 const CUSTOM_DDB_AVATAR_OVERRIDES = {
   '174297171': '/assets/tokens/osmorton/bracken_merryweather.jpg',
@@ -148,6 +153,7 @@ function makeRumToken(actPrefix) {
     url: '/assets/tokens/osmorton/rum_polar_bear.jpg',
     avatarUrl: '/assets/tokens/osmorton/rum_polar_bear.jpg',
     characterId: 'fb_rum-coastal-crusher',
+    forgeBeyondId: 'rum-coastal-crusher',
   };
 }
 
@@ -207,7 +213,8 @@ async function main() {
     throw new Error(`Failed to fetch DDB campaign ${DDB_CAMPAIGN_ID}: HTTP ${campRes.status}`);
   }
   const campData = await campRes.json();
-  const ddbChars = Array.isArray(campData.characters) ? campData.characters : [];
+  const rawDdbChars = Array.isArray(campData.characters) ? campData.characters : [];
+  const ddbChars = rawDdbChars.filter((c) => !EXCLUDED_DDB_CHAR_IDS.has(String(c.id)));
   console.log(`✅ Found ${ddbChars.length} character(s) in DDB campaign ${DDB_CAMPAIGN_ID}:`);
   for (const c of ddbChars) {
     console.log(`   - ${c.name} (ID ${c.id}, ${c.race} ${c.classLevel}, Player: ${c.playerName}, HP ${c.currentHp}/${c.maxHp}, AC ${c.ac})`);
@@ -230,6 +237,19 @@ async function main() {
     const existing = existingSnap.exists() ? existingSnap.data() : {};
     const matchedPending = matchPendingMember(c);
 
+    // Fetch full normalized HUD payload (actions, bonusActions, reactions, spells, traits, spellSlots)
+    let hud = null;
+    try {
+      const hudRes = await fetch(`${RAILWAY_BASE}/api/ddb/characters/${c.id}/hud-data`);
+      if (hudRes.ok) {
+        hud = await hudRes.json();
+      } else {
+        console.warn(`⚠️ /api/ddb/characters/${c.id}/hud-data returned HTTP ${hudRes.status}`);
+      }
+    } catch (hudErr) {
+      console.warn(`⚠️ Failed to fetch hud-data for ${c.id}:`, hudErr.message);
+    }
+
     let resolvedAvatar = CUSTOM_DDB_AVATAR_OVERRIDES[String(c.id)] || c.avatarUrl || existing.avatarUrl || '';
     if (CUSTOM_DDB_AVATAR_OVERRIDES[String(c.id)]) {
       avatarOverridesByDdbId.set(String(c.id), resolvedAvatar);
@@ -243,34 +263,114 @@ async function main() {
       console.log(`🔗 Linked pending hero "${matchedPending.name}" -> live D&D Beyond character ${c.name} (${c.id})!`);
     }
 
-    const fullChar = {
+    const hudActions = Array.isArray(hud?.actions) ? hud.actions : [];
+    const hudBonusActions = Array.isArray(hud?.bonusActions) ? hud.bonusActions : [];
+    const hudReactions = Array.isArray(hud?.reactions) ? hud.reactions : [];
+    const hudSpells = Array.isArray(hud?.spells) ? hud.spells : [];
+    const hudTraits = [
+      ...(Array.isArray(hud?.traits) ? hud.traits : []),
+      ...(Array.isArray(hud?.special) ? hud.special : []),
+    ];
+
+    const mappedActions = hudActions.map((a) => ({
+      name: a.name || 'Action',
+      type: a.subCategory || a.type || 'action',
+      toHit: a.hitBonus || undefined,
+      damage: a.damageFormula || undefined,
+      damageType: a.damageType || undefined,
+      range: a.rangeFt ? `${a.rangeFt} ft.` : undefined,
+      description: a.description || a.notes || '',
+    }));
+
+    const mappedBonusActions = hudBonusActions.map((a) => ({
+      name: a.name || 'Bonus Action',
+      description: a.description || a.notes || '',
+    }));
+
+    const mappedReactions = hudReactions.map((a) => ({
+      name: a.name || 'Reaction',
+      description: a.description || a.notes || '',
+    }));
+
+    const mappedSpecialFeatures = hudTraits.map((t) => ({
+      name: t.name || 'Feature',
+      source: t.sourceLabel || undefined,
+      description: t.description || t.notes || '',
+    }));
+
+    const mappedSpellsList = hudSpells.map((s) => ({
+      name: s.name || 'Spell',
+      level: typeof s.level === 'number' ? s.level : 0,
+      school: s.school || undefined,
+      castingTime: s.castingTime || '1 Action',
+      range: s.rangeFt ? `${s.rangeFt} ft.` : 'Self',
+      duration: s.duration || 'Instantaneous',
+      components: s.components || undefined,
+      damage: s.damageFormula || undefined,
+      damageType: s.damageType || undefined,
+      description: s.description || s.notes || '',
+      prepared: s.isPrepared !== false,
+    }));
+
+    const spellNames = mappedSpellsList.map((s) => s.name);
+    const featureNames = mappedSpecialFeatures.map((f) => f.name);
+
+    const mappedSlots = {};
+    if (hud?.spellSlots && typeof hud.spellSlots === 'object') {
+      for (const [lvl, slotObj] of Object.entries(hud.spellSlots)) {
+        if (slotObj && typeof slotObj.total === 'number') {
+          mappedSlots[lvl] = { total: slotObj.total, used: slotObj.used || 0 };
+        }
+      }
+    }
+
+    // Strip undefined values so Firestore setDoc never rejects optional fields
+    const stripUndefined = (obj) => JSON.parse(JSON.stringify(obj));
+
+    const fullChar = stripUndefined({
       ...existing,
       id: docId,
       ddbCharacterId: String(c.id),
       ddbCampaignId: DDB_CAMPAIGN_ID,
       ddbCampaignTitle: DDB_CAMPAIGN_TITLE,
+      ddbUrl: c.readonlyUrl || `https://www.dndbeyond.com/characters/${c.id}`,
       playerName: c.playerName || existing.playerName || 'Player',
       name: c.name,
       race: c.race || existing.race || 'Humanoid',
       classLevel: c.classLevel || existing.classLevel || 'Hero',
       alignment: existing.alignment || 'Neutral',
       avatarUrl: resolvedAvatar,
-      ac: c.ac ?? existing.ac ?? 14,
-      hp: c.currentHp ?? c.maxHp ?? existing.hp ?? 25,
-      maxHp: c.maxHp ?? existing.maxHp ?? 25,
-      tempHp: c.tempHp ?? 0,
-      speed: c.speed || existing.speed || '30 ft.',
-      visionRadius: c.visionRadius ?? existing.visionRadius ?? 60,
+      ac: hud?.ac ?? c.ac ?? existing.ac ?? 14,
+      hp: hud?.currentHp ?? c.currentHp ?? c.maxHp ?? existing.hp ?? 25,
+      maxHp: hud?.maxHp ?? c.maxHp ?? existing.maxHp ?? 25,
+      tempHp: hud?.tempHp ?? c.tempHp ?? 0,
+      speed: hud?.speed || c.speed || existing.speed || '30 ft.',
+      visionRadius: hud?.visionRadius ?? c.visionRadius ?? existing.visionRadius ?? 60,
+      passivePerception: hud?.passivePerception ?? existing.passivePerception ?? 10,
+      passiveInsight: hud?.passiveInsight ?? existing.passiveInsight ?? 10,
+      passiveInvestigation: hud?.passiveInvestigation ?? existing.passiveInvestigation ?? 10,
       stats: c.stats || existing.stats || { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 },
-      features: existing.features || [],
-      spells: existing.spells || [],
+      actions: mappedActions.length > 0 ? mappedActions : (existing.actions || []),
+      bonusActions: mappedBonusActions.length > 0 ? mappedBonusActions : (existing.bonusActions || []),
+      reactions: mappedReactions.length > 0 ? mappedReactions : (existing.reactions || []),
+      specialFeatures: mappedSpecialFeatures.length > 0 ? mappedSpecialFeatures : (existing.specialFeatures || []),
+      features: featureNames.length > 0 ? featureNames : (existing.features || []),
+      spells: spellNames.length > 0 ? spellNames : (existing.spells || []),
+      spellcasting: (mappedSpellsList.length > 0 || Object.keys(mappedSlots).length > 0)
+        ? {
+            spellSaveDc: hud?.spellSaveDc ?? existing.spellcasting?.spellSaveDc,
+            spellAttackBonus: hud?.spellAttackBonus ?? existing.spellcasting?.spellAttackBonus,
+            slots: mappedSlots,
+            spellsList: mappedSpellsList,
+          }
+        : existing.spellcasting,
       notes: `Imported from D&D Beyond Campaign "${DDB_CAMPAIGN_TITLE}" (${DDB_CAMPAIGN_ID}, Player: ${c.playerName || 'Player'}). Direct URL: ${c.readonlyUrl || `https://www.dndbeyond.com/characters/${c.id}`}`,
       createdAt: existing.createdAt || now,
       updatedAt: now,
-    };
+    });
 
     await setDoc(doc(db, 'characters', docId), fullChar, { merge: true });
-    console.log(`💾 Upserted Firestore characters/${docId} (${c.name})`);
+    console.log(`💾 Upserted Firestore characters/${docId} (${c.name}: ${mappedActions.length} actions, ${mappedBonusActions.length} bonus, ${mappedReactions.length} reactions, ${mappedSpellsList.length} spells, ${mappedSpecialFeatures.length} features)`);
   }
 
   // 3b. Handle pending party members: delete placeholder if now linked, else upsert placeholder
@@ -325,9 +425,62 @@ async function main() {
   }
   const mwCamp = mwCampSnap.data();
   let updatedScenes = 0;
+  let reconnectedPlacedTokens = 0;
 
   for (const ch of mwCamp.chapters || []) {
     for (const scene of ch.scenes || []) {
+      // Reconnect any placed party tokens directly on scene.tokens while preserving their map positions
+      if (Array.isArray(scene.tokens)) {
+        for (const t of scene.tokens) {
+          if (!t) continue;
+          const lowerName = String(t.name || '').toLowerCase().trim();
+          if (lowerName === 'rum' || lowerName.includes('rumble') || lowerName.startsWith('rum (')) {
+            t.characterId = 'fb_rum-coastal-crusher';
+            t.forgeBeyondId = 'rum-coastal-crusher';
+            t.isPlayer = true;
+            t.isMonster = false;
+            t.category = 'character';
+            reconnectedPlacedTokens++;
+            continue;
+          }
+          const matchedDdb = ddbChars.find((c) => {
+            const cName = String(c.name || '').toLowerCase().trim();
+            if (lowerName === cName || lowerName.includes(cName) || cName.includes(lowerName)) return true;
+            const mp = matchPendingMember(c);
+            return Boolean(mp && mp.matchKeywords.some((kw) => lowerName.includes(kw)));
+          });
+          if (matchedDdb) {
+            const overrideAvatar = avatarOverridesByDdbId.get(String(matchedDdb.id));
+            t.characterId = `char_ddb_${matchedDdb.id}`;
+            t.ddbCharacterId = String(matchedDdb.id);
+            t.isPlayer = true;
+            t.isMonster = false;
+            t.category = 'character';
+            t.hp = matchedDdb.currentHp ?? matchedDdb.maxHp ?? t.hp;
+            t.maxHp = matchedDdb.maxHp ?? t.maxHp;
+            t.ac = matchedDdb.ac ?? t.ac;
+            t.speed = parseInt(String(matchedDdb.speed || t.speed || '30'), 10) || 30;
+            t.visionRadius = matchedDdb.visionRadius ?? t.visionRadius ?? 60;
+            if (overrideAvatar) {
+              t.url = overrideAvatar;
+              t.avatarUrl = overrideAvatar;
+            }
+            reconnectedPlacedTokens++;
+            continue;
+          }
+          const matchedPending = unlinkedPending.find((p) =>
+            p.matchKeywords.some((kw) => lowerName.includes(kw))
+          );
+          if (matchedPending) {
+            t.characterId = matchedPending.placeholderId;
+            t.isPlayer = true;
+            t.isMonster = false;
+            t.category = 'character';
+            reconnectedPlacedTokens++;
+          }
+        }
+      }
+
       const actMatch = String(scene.sceneId || '').match(/act(\d+)/i);
       const actPrefix = actMatch ? `a${actMatch[1]}` : 'ax';
       if (actPrefix === 'a0') continue;
@@ -365,7 +518,7 @@ async function main() {
   mwCamp.updatedAt = now;
   await setDoc(campRef, mwCamp);
   console.log(
-    `🗺️  Updated Firestore campaigns/${MW_CAMPAIGN_ID} (${updatedScenes} scene M1 party trays: Rum + ${ddbChars.length} live DDB + ${unlinkedPending.length} pending)`
+    `🗺️  Updated Firestore campaigns/${MW_CAMPAIGN_ID} (${updatedScenes} scene M1 party trays + ${reconnectedPlacedTokens} placed map tokens reconnected)`
   );
 
   // 5. Switch live Railway DDB HP sync daemon to monitor 8290280
