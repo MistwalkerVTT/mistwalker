@@ -4363,14 +4363,18 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [walls, activeSceneInfo]);
 
-  // Quick Save current canvas state to active scene
-  const handleQuickSaveScene = async () => {
+  // Quick Save current canvas state to active scene (supports silent 1-minute live auto-save)
+  const handleQuickSaveScene = async (silentOrEvent?: boolean | any) => {
+    const isSilent = silentOrEvent === true;
     if (!activeSceneInfo) {
-      setShowSaveToCampaignModal(true);
+      if (!isSilent) {
+        setShowSaveToCampaignModal(true);
+      }
       return;
     }
 
     if (activeSceneInfo.campaignId === '__arena__') {
+      if (isSilent) return;
       setIsQuickSaving(true);
       try {
         const currentCfg = loadArenaConfig();
@@ -4518,7 +4522,7 @@ export default function App() {
         });
       }
 
-      if (socketRef.current?.connected && targetMapUrl && (activeMapIdRef.current === liveMapIdRef.current)) {
+      if (!isSilent && socketRef.current?.connected && targetMapUrl && (activeMapIdRef.current === liveMapIdRef.current)) {
         socketRef.current.emit('SYNC_IMAGE', targetMapUrl);
         socketRef.current.emit('SYNC_STATE', {
           imageFile: targetMapUrl,
@@ -4556,7 +4560,11 @@ export default function App() {
         }
         localStorage.removeItem('mistwalker_crash_detected');
       } catch {}
-      toast.success(`Saved "${updatedScene.sceneTitle}" with ${sceneTokensToSave.length} tokens${wallCount > 0 ? `, ${wallCount} walls/doors` : ''}${roomCount > 0 ? `, and ${roomCount} polygon rooms` : ''} to Campaign!`);
+      if (!isSilent) {
+        toast.success(`Saved "${updatedScene.sceneTitle}" with ${sceneTokensToSave.length} tokens${wallCount > 0 ? `, ${wallCount} walls/doors` : ''}${roomCount > 0 ? `, and ${roomCount} polygon rooms` : ''} to Campaign!`);
+      } else {
+        console.log(`[App] Auto-saved live scene "${updatedScene.sceneTitle}" (${sceneTokensToSave.length} tokens)`);
+      }
       try {
         const matchedCamp = campaignsList.find(c => c.campaignId === activeSceneInfo.campaignId);
         const matchedChap = matchedCamp?.chapters?.find(ch => ch.chapterId === activeSceneInfo.chapterId);
@@ -4589,11 +4597,29 @@ export default function App() {
       } catch {}
     } catch (err: any) {
       console.error('Quick save scene error:', err);
-      toast.error('Failed to save scene: ' + (err.message || 'Firestore error'));
+      if (!isSilent) {
+        toast.error('Failed to save scene: ' + (err.message || 'Firestore error'));
+      }
     } finally {
       setIsQuickSaving(false);
     }
   };
+
+  // Live-game auto-save every 60 seconds while an active campaign scene is running
+  const handleQuickSaveSceneRef = useRef(handleQuickSaveScene);
+  handleQuickSaveSceneRef.current = handleQuickSaveScene;
+  const isQuickSavingRef = useRef(isQuickSaving);
+  isQuickSavingRef.current = isQuickSaving;
+
+  useEffect(() => {
+    if (!activeSceneInfo || !imageFile || activeSceneInfo.campaignId === '__arena__') return;
+    const timer = window.setInterval(() => {
+      if (!isQuickSavingRef.current && !isHydratingScene) {
+        handleQuickSaveSceneRef.current(true);
+      }
+    }, 60_000);
+    return () => window.clearInterval(timer);
+  }, [activeSceneInfo?.campaignId, activeSceneInfo?.sceneId, Boolean(imageFile), isHydratingScene]);
 
   const handleSceneSaved = (scene: Scene, campaignId: string, chapterId: string) => {
     isSceneSavedRef.current = true;

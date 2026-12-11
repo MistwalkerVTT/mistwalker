@@ -2921,12 +2921,17 @@ export default function PlayerView() {
     }
   }, [claimedToken, resolvedClaimedDdbId, claimedStats, compendiumCharacters, applyActiveWildShapeOverlay, applyManualHudOverrides, mergeForgeBeyondIntoList]);
 
-  const handleSavePlayerState = useCallback(async () => {
+  const handleSavePlayerState = useCallback(async (silentOrEvent?: boolean | any) => {
+    const isSilent = silentOrEvent === true;
     if (!claimedToken && !hudCharacterData) {
-      toast.info('Claim a character token first to save your state.');
+      if (!isSilent) {
+        toast.info('Claim a character token first to save your state.');
+      }
       return;
     }
-    setIsSavingPlayerState(true);
+    if (!isSilent) {
+      setIsSavingPlayerState(true);
+    }
     try {
       const charName = hudCharacterData?.name || claimedToken?.name || 'Adventurer';
       const charKey = String(
@@ -3012,18 +3017,40 @@ export default function PlayerView() {
         });
       }
 
-      setRecentlySavedPlayerState(true);
-      setTimeout(() => setRecentlySavedPlayerState(false), 2500);
-      toast.success(`Saved ${charName}!`, {
-        description: `HP ${currentHp}/${maxHp}${tempHp > 0 ? ` (+${tempHp} Temp)` : ''} & spell slots backed up at ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.`
-      });
+      if (!isSilent) {
+        setRecentlySavedPlayerState(true);
+        setTimeout(() => setRecentlySavedPlayerState(false), 2500);
+        toast.success(`Saved ${charName}!`, {
+          description: `HP ${currentHp}/${maxHp}${tempHp > 0 ? ` (+${tempHp} Temp)` : ''} & spell slots backed up at ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.`
+        });
+      } else {
+        console.log(`[PlayerView] Auto-saved ${charName} (HP ${currentHp}/${maxHp})`);
+      }
     } catch (err) {
       console.warn('[PlayerView] Save failed:', err);
-      toast.error('Failed to save character state');
+      if (!isSilent) {
+        toast.error('Failed to save character state');
+      }
     } finally {
-      setIsSavingPlayerState(false);
+      if (!isSilent) {
+        setIsSavingPlayerState(false);
+      }
     }
   }, [claimedToken, hudCharacterData, resolvedClaimedDdbId, compendiumCharacters]);
+
+  // Live-game auto-save every 60 seconds while a player is active in a session
+  const handleSavePlayerStateRef = useRef(handleSavePlayerState);
+  useEffect(() => {
+    handleSavePlayerStateRef.current = handleSavePlayerState;
+  }, [handleSavePlayerState]);
+
+  useEffect(() => {
+    if (!claimedToken && !hudCharacterData) return;
+    const timer = window.setInterval(() => {
+      handleSavePlayerStateRef.current(true);
+    }, 60_000);
+    return () => window.clearInterval(timer);
+  }, [Boolean(claimedToken || hudCharacterData)]);
 
   const handleToggleDdbSync = useCallback((nextEnabled: boolean) => {
     isDdbSyncEnabledRef.current = nextEnabled;
