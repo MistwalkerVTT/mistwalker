@@ -33,7 +33,7 @@ import {
   Loader2
 } from 'lucide-react';
 import { Stage, Layer, Image as KonvaImage, Rect, Circle, Line, Text, Group, Wedge } from 'react-konva';
-import { isMistwalker3DEnabled, Mistwalker3DModeToggle, Mistwalker3DViewportHost } from './integrations/mistwalker3d/Mistwalker3DBridge';
+import { getInitialRenderMode, isMistwalker3DEnabled, Mistwalker3DModeToggle, Mistwalker3DViewportHost, persistRenderMode } from './integrations/mistwalker3d/Mistwalker3DBridge';
 import { findTokenSpawnPositionInPolygon } from './utils/polygonSpawn';
 import Konva from 'konva';
 
@@ -354,7 +354,11 @@ const loadDmBackupState = () => {
 };
 
 export default function App() {
-  const [renderMode, setRenderMode] = useState<'2d' | '3d'>('2d');
+  const [renderMode, setRenderMode] = useState<'2d' | '3d'>(() => getInitialRenderMode('dm'));
+  const handleRenderModeChange = useCallback((mode: '2d' | '3d') => {
+    persistRenderMode('dm', mode);
+    setRenderMode(mode);
+  }, []);
   const [scene3d, setScene3d] = useState<any>(undefined);
   const initialDmBackupRef = useRef(loadDmBackupState());
   const initialDmBackup = initialDmBackupRef.current;
@@ -11216,7 +11220,7 @@ export default function App() {
             {isMistwalker3DEnabled && (
               <Mistwalker3DModeToggle
                 renderMode={renderMode}
-                onRenderModeChange={setRenderMode}
+                onRenderModeChange={handleRenderModeChange}
                 compact
                 className={`fixed top-3 z-[60] transition-all ${
                   isRoomDrawerOpen ? 'right-[25.5rem]' : 'right-3'
@@ -11227,7 +11231,7 @@ export default function App() {
             {isMistwalker3DEnabled && renderMode === '3d' && (
               <div className="absolute inset-0 z-[25] bg-zinc-950 flex">
                 <Mistwalker3DViewportHost
-                  onFallbackTo2D={() => setRenderMode('2d')}
+                  onFallbackTo2D={() => handleRenderModeChange('2d')}
                   sceneId={activeSceneInfo?.sceneId || 'dm_scene'}
                   sceneTitle={activeSceneInfo?.sceneTitle || 'MistWalker 3D'}
                   mapUrl={imageFile || (activeSceneInfo as any)?.mapUrl || undefined}
@@ -11332,6 +11336,7 @@ export default function App() {
               </div>
             )}
 
+            {!(isMistwalker3DEnabled && renderMode === '3d') && (
             <Stage
               width={Math.max(100, (dimensions.width || (typeof window !== 'undefined' ? window.innerWidth : 1920)) - 64)}
               height={Math.max(100, dimensions.height || (typeof window !== 'undefined' ? window.innerHeight : 1080))}
@@ -12425,6 +12430,7 @@ export default function App() {
                 gridSize={gridSize}
               />
             </Stage>
+            )}
 
             {/* Native GPU-Accelerated JB2A DOM Video Overlay Layer */}
             <DomEffectOverlay
