@@ -97,16 +97,17 @@ export class ThreeDiceEngine {
     this.canvas.style.pointerEvents = 'none';
     this.container.appendChild(this.canvas);
 
+    const isMobileViewport = typeof window !== 'undefined' && (window.innerWidth <= 768 || (window.matchMedia && window.matchMedia('(pointer: coarse)').matches));
     this.renderer = new THREE.WebGLRenderer({
       canvas: this.canvas,
       alpha: true,
-      antialias: true,
-      powerPreference: 'high-performance'
+      antialias: !isMobileViewport,
+      powerPreference: isMobileViewport ? 'default' : 'high-performance'
     });
     this.renderer.setSize(width, height);
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobileViewport ? 1.5 : 2));
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = isMobileViewport ? THREE.BasicShadowMap : THREE.PCFSoftShadowMap;
 
     // Three.js Scene
     this.scene = new THREE.Scene();

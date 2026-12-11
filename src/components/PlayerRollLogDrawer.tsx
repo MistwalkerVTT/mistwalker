@@ -209,8 +209,9 @@ export const PlayerRollLogDrawer: React.FC<PlayerRollLogDrawerProps> = ({
 
   return (
     <div
-      className="fixed top-16 right-3 sm:right-4 bottom-28 sm:bottom-32 z-[150] w-[320px] sm:w-[360px] max-w-[calc(100vw-1.5rem)] flex flex-col rounded-2xl bg-zinc-950/95 backdrop-blur-xl border border-amber-500/30 shadow-[0_20px_60px_rgba(0,0,0,0.85)] overflow-hidden pointer-events-auto animate-in slide-in-from-right duration-200"
+      className="fixed inset-x-3 top-14 bottom-24 sm:inset-x-auto sm:top-16 sm:right-4 sm:bottom-32 z-[150] sm:w-[360px] flex flex-col rounded-2xl bg-zinc-950/95 backdrop-blur-md border border-amber-500/30 shadow-[0_20px_60px_rgba(0,0,0,0.85)] overflow-hidden pointer-events-auto animate-in slide-in-from-right duration-200"
       onMouseDown={(e) => e.stopPropagation()}
+      onTouchStart={(e) => e.stopPropagation()}
       onWheel={(e) => e.stopPropagation()}
     >
       {/* Header */}
@@ -283,7 +284,7 @@ export const PlayerRollLogDrawer: React.FC<PlayerRollLogDrawerProps> = ({
       )}
 
       {/* Roll List */}
-      <div className="flex-1 overflow-y-auto p-2.5 space-y-2">
+      <div className="flex-1 overflow-y-auto overscroll-contain p-2.5 space-y-2">
         {filteredEntries.length === 0 ? (
           <div className="h-full min-h-[180px] flex flex-col items-center justify-center text-center px-4">
             <ScrollText className="w-8 h-8 text-zinc-700 mb-2" />

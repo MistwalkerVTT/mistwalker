@@ -4,9 +4,10 @@ import { Stage, Layer, Image as KonvaImage, Text, Group, Circle, Rect, Arc, Line
 
 Konva.hitOnDragEnabled = false;
 if (typeof window !== 'undefined') {
-  Konva.pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+  const isCompactMobile = window.innerWidth <= 768 || (window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+  Konva.pixelRatio = Math.min(window.devicePixelRatio || 1, isCompactMobile ? 1.5 : 2);
   if ((Konva as any)?.dragDistance !== undefined) {
-    (Konva as any).dragDistance = 8;
+    (Konva as any).dragDistance = isCompactMobile ? 10 : 8;
   }
 }
 import useImage from 'use-image';
@@ -12201,7 +12202,7 @@ export default function PlayerView() {
         <div className="fixed inset-0 z-[210] overflow-y-auto bg-[#0f1419]">
           <React.Suspense
             fallback={
-              <div className="w-screen h-screen bg-[#0f1419] flex flex-col items-center justify-center gap-3 text-slate-300 font-mono text-xs">
+              <div className="w-screen h-[100dvh] bg-[#0f1419] flex flex-col items-center justify-center gap-3 text-slate-300 font-mono text-xs">
                 <div className="w-10 h-10 rounded-full border-2 border-red-500/30 border-t-red-500 animate-spin" />
                 <span>Loading ForgeBeyond Character Builder…</span>
               </div>

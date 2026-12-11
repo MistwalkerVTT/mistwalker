@@ -1772,7 +1772,7 @@ export const PlayerHeroDock: React.FC<PlayerHeroDockProps> = React.memo(({
             )}
 
             {onToggleAutoRollDice && (
-              <div className="relative">
+              <div className="relative hidden sm:block">
                 <button
                   type="button"
                   onClick={() => {
@@ -1824,7 +1824,7 @@ export const PlayerHeroDock: React.FC<PlayerHeroDockProps> = React.memo(({
               <button
                 type="button"
                 onClick={() => onToggleDdbSync(!isDdbSyncEnabled)}
-                className={`px-2 py-1.5 rounded-lg font-mono text-[10px] font-bold border transition-all cursor-pointer flex items-center gap-1.5 ${
+                className={`hidden sm:flex px-2 py-1.5 rounded-lg font-mono text-[10px] font-bold border transition-all cursor-pointer items-center gap-1.5 ${
                   isDdbSyncEnabled
                     ? 'bg-emerald-950/80 border-emerald-500/50 text-emerald-300'
                     : 'bg-zinc-900 border-zinc-700 text-zinc-400'
@@ -1845,11 +1845,11 @@ export const PlayerHeroDock: React.FC<PlayerHeroDockProps> = React.memo(({
                 type="button"
                 onClick={onRefreshDdb}
                 disabled={isSyncingDdb}
-                className="px-2 py-1.5 rounded-lg bg-zinc-900 text-emerald-400 hover:text-emerald-300 border border-emerald-500/40 cursor-pointer flex items-center gap-1 text-[10px] font-mono font-bold disabled:opacity-60"
+                className="min-w-[34px] min-h-[34px] px-2 py-1.5 rounded-lg bg-zinc-900 text-emerald-400 hover:text-emerald-300 border border-emerald-500/40 cursor-pointer flex items-center justify-center gap-1 text-[10px] font-mono font-bold disabled:opacity-60"
                 title="Sync Live Sheet Now"
               >
-                <RefreshCw className={`w-3 h-3 ${isSyncingDdb ? 'animate-spin' : ''}`} />
-                <span>Sync</span>
+                <RefreshCw className={`w-3.5 h-3.5 ${isSyncingDdb ? 'animate-spin' : ''}`} />
+                <span className="hidden sm:inline">Sync</span>
               </button>
             )}
 
@@ -1858,15 +1858,15 @@ export const PlayerHeroDock: React.FC<PlayerHeroDockProps> = React.memo(({
                 type="button"
                 onClick={onSavePlayerState}
                 disabled={isSavingPlayerState}
-                className={`px-2 py-1.5 rounded-lg border cursor-pointer flex items-center gap-1 text-[10px] font-mono font-bold transition-all ${
+                className={`min-w-[34px] min-h-[34px] px-2 py-1.5 rounded-lg border cursor-pointer flex items-center justify-center gap-1 text-[10px] font-mono font-bold transition-all ${
                   recentlySavedPlayerState
                     ? 'bg-emerald-950/80 border-emerald-500/60 text-emerald-300'
                     : 'bg-zinc-900 border-sky-500/40 text-sky-300 hover:text-white'
                 }`}
                 title="Save your HP, spell slots, and session state"
               >
-                {recentlySavedPlayerState ? <Check className="w-3 h-3" /> : <Save className="w-3 h-3" />}
-                <span>{recentlySavedPlayerState ? 'Saved' : 'Save'}</span>
+                {recentlySavedPlayerState ? <Check className="w-3.5 h-3.5" /> : <Save className="w-3.5 h-3.5" />}
+                <span className="hidden sm:inline">{recentlySavedPlayerState ? 'Saved' : 'Save'}</span>
               </button>
             )}
 
@@ -1874,7 +1874,7 @@ export const PlayerHeroDock: React.FC<PlayerHeroDockProps> = React.memo(({
               <button
                 type="button"
                 onClick={onOpenRollLog}
-                className={`relative p-2 rounded-lg border cursor-pointer transition-all ${
+                className={`relative min-w-[34px] min-h-[34px] p-2 rounded-lg border cursor-pointer flex items-center justify-center transition-all ${
                   isRollLogOpen
                     ? 'bg-amber-500/20 border-amber-400 text-amber-300'
                     : 'bg-zinc-900 border-zinc-800 text-amber-300 hover:text-amber-200'
@@ -1914,13 +1914,13 @@ export const PlayerHeroDock: React.FC<PlayerHeroDockProps> = React.memo(({
       {isMobileDrawerOpen && !isDockMinimizedWhileAiming && (
         <div className="fixed inset-x-0 bottom-0 z-[120] max-h-[86dvh] flex flex-col bg-zinc-950/98 backdrop-blur-2xl border-t border-zinc-800 rounded-t-2xl shadow-[0_-20px_50px_rgba(0,0,0,0.95)] p-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))] pointer-events-auto animate-in slide-in-from-bottom duration-200 md:hidden">
           <div className="w-12 h-1.5 bg-zinc-700/80 rounded-full mx-auto mb-2 shrink-0" />
-          <div className="flex items-center justify-between pb-3 border-b border-zinc-800 shrink-0">
+          <div className="flex flex-col gap-2.5 pb-3 border-b border-zinc-800 shrink-0">
             <div className="flex items-center gap-2.5 min-w-0">
               <div className="w-10 h-10 rounded-lg overflow-hidden border border-zinc-700 bg-zinc-900 shrink-0">
                 {avatarUrl ? <img src={avatarUrl} alt={name} className="w-full h-full object-cover" /> : null}
               </div>
               <div className="min-w-0">
-                <div className="flex items-center gap-1.5">
+                <div className="flex flex-wrap items-center gap-1.5">
                   <span className="text-sm font-bold text-white font-mono truncate">{name}</span>
                   {isLiveSynced && (
                     <span className="px-1.5 py-0.2 rounded bg-red-500/20 border border-red-500/40 text-red-300 text-[9px] font-mono font-bold shrink-0">
@@ -1982,7 +1982,7 @@ export const PlayerHeroDock: React.FC<PlayerHeroDockProps> = React.memo(({
               </div>
             </div>
 
-            <div className="flex items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5">
               {onToggleAutoRollDice && (
                 <button
                   type="button"

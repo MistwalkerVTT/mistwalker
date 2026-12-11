@@ -34,8 +34,17 @@
   animation: crit-flash 0.6s ease-out forwards;
 }
 
-/* Global Scrollbar Theme */
-html, body { background-color: #0c0d10; color: #d4d4d8; }
+/* Global Scrollbar Theme & Mobile Touch Optimization */
+html, body {
+  background-color: #0c0d10;
+  color: #d4d4d8;
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+}
+button, a, [role="button"] {
+  touch-action: manipulation;
+}
 ::-webkit-scrollbar { width: 8px; height: 8px; }
 ::-webkit-scrollbar-track { background: #0a0a0a; }
 ::-webkit-scrollbar-thumb { background: #27272a; border-radius: 4px; }

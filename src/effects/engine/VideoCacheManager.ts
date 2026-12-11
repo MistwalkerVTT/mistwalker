@@ -10,7 +10,11 @@ export class VideoCacheManager {
   private blobMap = new Map<string, string>();
   private pendingMap = new Map<string, Promise<string>>();
   private isPrewarming = false;
-  private readonly MAX_BLOB_ENTRIES = 48;
+  private getMaxBlobEntries(): number {
+    if (typeof window === 'undefined') return 48;
+    const isMobile = window.innerWidth <= 768 || (window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+    return isMobile ? 16 : 48;
+  }
 
   public static getInstance(): VideoCacheManager {
     if (!VideoCacheManager.instance) {
@@ -70,7 +74,7 @@ export class VideoCacheManager {
         if (blob.size < 100) return url;
 
         // Evict oldest entry if cache exceeds cap
-        if (this.blobMap.size >= this.MAX_BLOB_ENTRIES) {
+        if (this.blobMap.size >= this.getMaxBlobEntries()) {
           const oldestKey = this.blobMap.keys().next().value;
           if (oldestKey) {
             const oldObjUrl = this.blobMap.get(oldestKey);
@@ -99,14 +103,24 @@ export class VideoCacheManager {
    */
   public async prewarmUrls(urls: string[]): Promise<void> {
     if (typeof window === 'undefined' || !('caches' in window) || this.isPrewarming) return;
+    const navConn = (navigator as any)?.connection;
+    if (navConn?.saveData || navConn?.effectiveType === '2g' || navConn?.effectiveType === 'slow-2g') {
+      return;
+    }
+    const isMobile = window.innerWidth <= 768 || (window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
     this.isPrewarming = true;
 
     try {
+      if (isMobile) {
+        // Defer background spell prewarming briefly on mobile so initial map + HUD render is instant
+        await new Promise((r) => setTimeout(r, 2500));
+      }
       const cache = await caches.open(CACHE_NAME);
-      const uniqueUrls = Array.from(new Set(urls.filter(Boolean)));
+      const rawUnique = Array.from(new Set(urls.filter(Boolean)));
+      const uniqueUrls = isMobile ? rawUnique.slice(0, 8) : rawUnique;
 
-      // Fetch up to 4 concurrent assets at a time to keep main thread completely unblocked
-      const batchSize = 4;
+      // Fetch fewer concurrent assets on mobile to avoid saturating radio/CPU
+      const batchSize = isMobile ? 2 : 4;
       for (let i = 0; i < uniqueUrls.length; i += batchSize) {
         const batch = uniqueUrls.slice(i, i + batchSize);
         await Promise.all(
