@@ -55,6 +55,10 @@
   .forgebeyond-root textarea {
     font-size: 16px;
   }
+  .forgebeyond-root .ddb-roll-pill {
+    min-height: 32px;
+    min-width: 40px;
+  }
 }
 
 .forgebeyond-root .font-display {

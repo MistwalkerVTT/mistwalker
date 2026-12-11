@@ -472,7 +472,7 @@ export const CharacterSheet: React.FC<CharacterSheetProps> = ({
   );
 
   return (
-    <div className="ddb-sheet-backdrop min-h-[calc(100vh-56px)] overflow-x-clip">
+    <div className="ddb-sheet-backdrop min-h-[calc(100dvh-56px)] overflow-x-clip">
     <div className="max-w-[1440px] mx-auto px-3 sm:px-5 pt-0 pb-36 lg:pt-4 lg:pb-24 space-y-3 sm:space-y-4">
       {/* STICKY MOBILE COMPACT COMBAT HEADER (< lg) — Includes Portrait + Vitals + Quick Actions */}
       <div

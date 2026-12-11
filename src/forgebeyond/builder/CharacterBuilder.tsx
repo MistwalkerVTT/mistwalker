@@ -1498,7 +1498,7 @@ export const CharacterBuilder: React.FC<CharacterBuilderProps> = ({
 
             {/* Filter Species Source(s) + Show Legacy Content Switch */}
             <div className="flex flex-wrap items-end justify-between gap-3">
-              <div className="flex-1 min-w-[200px]">
+              <div className="flex-1 min-w-0 w-full sm:min-w-[200px]">
                 <label className="block text-xs font-bold mb-1">Filter Species Source(s)</label>
                 <select
                   value={speciesSourceFilter}
@@ -1695,7 +1695,7 @@ export const CharacterBuilder: React.FC<CharacterBuilderProps> = ({
                       onChange({ ...character, abilityMethod: 'manual' });
                     }
                   }}
-                  className="px-3 py-2 rounded border text-sm font-medium min-w-[240px]"
+                  className="px-3 py-2 rounded border text-sm font-medium w-full sm:w-auto sm:min-w-[240px]"
                   style={{ backgroundColor: 'var(--ddb-surface)', borderColor: 'var(--ddb-border)' }}
                 >
                   <option value="standard">Standard Array (15, 14, 13, 12, 10, 8)</option>
@@ -2112,7 +2112,7 @@ export const CharacterBuilder: React.FC<CharacterBuilderProps> = ({
                   </span>
                 </button>
                 {openGroups.eqCurrency && (
-                  <div className="p-4 grid grid-cols-5 gap-2">
+                  <div className="p-4 grid grid-cols-2 sm:grid-cols-5 gap-2">
                     {(['pp', 'gp', 'ep', 'sp', 'cp'] as const).map((coin) => (
                       <div key={coin} className="text-center">
                         <label className="block text-[10px] font-extrabold uppercase text-[var(--ddb-gold)] mb-1">{coin}</label>
