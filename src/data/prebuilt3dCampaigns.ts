@@ -513,7 +513,13 @@ function mergeCampaignWithPrebuilt(saved: Campaign, prebuilt: Campaign): Campaig
         tokens: Array.isArray(sc.tokens) && sc.tokens.length > 0 ? sc.tokens : psc.tokens,
         boardAnimatedFeatures:
           Array.isArray(sc.boardAnimatedFeatures) && sc.boardAnimatedFeatures.length > 0
-            ? sc.boardAnimatedFeatures
+            ? sc.sceneId === 'scene-vecna-ch7-tomb-unified'
+              ? sc.boardAnimatedFeatures.filter(
+                  (f: any) =>
+                    !String(f?.id || '').startsWith('ch7_af_') ||
+                    (psc.boardAnimatedFeatures || []).some((pf: any) => pf.id === f.id)
+                )
+              : sc.boardAnimatedFeatures
             : psc.boardAnimatedFeatures,
         ...((sc as any).scene3d || (psc as any).scene3d
           ? { scene3d: (sc as any).scene3d || (psc as any).scene3d }

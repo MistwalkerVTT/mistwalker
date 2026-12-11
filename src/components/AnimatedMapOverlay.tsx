@@ -129,7 +129,9 @@ export function getFeaturePolygonPoints(
   feat: AnimatedFeature,
   cx: number,
   cy: number,
-  r: number
+  r: number,
+  mapW?: number,
+  mapH?: number
 ): { x: number; y: number }[] {
   let relativePts: number[] | undefined = feat.polygonPoints;
 
@@ -147,14 +149,18 @@ export function getFeaturePolygonPoints(
     return [];
   }
 
+  // Declarative 3D-synced polygons store map-percentage offsets (values outside [-2.2, 2.2]),
+  // while hand-drawn 2D presets store unitless radius multipliers in [-2.0, 2.0].
+  const isMapPercentOffsets = Boolean(mapW && mapH && relativePts.some((v) => Math.abs(v) > 2.2));
+
   const rotRad = ((feat.rotation || 0) * Math.PI) / 180;
   const cosR = Math.cos(rotRad);
   const sinR = Math.sin(rotRad);
 
   const pts: { x: number; y: number }[] = [];
   for (let i = 0; i < relativePts.length; i += 2) {
-    const rx = relativePts[i] * r;
-    const ry = relativePts[i + 1] * r;
+    const rx = isMapPercentOffsets ? (relativePts[i] / 100) * mapW! : relativePts[i] * r;
+    const ry = isMapPercentOffsets ? (relativePts[i + 1] / 100) * mapH! : relativePts[i + 1] * r;
     const wx = cx + (rx * cosR - ry * sinR);
     const wy = cy + (rx * sinR + ry * cosR);
     pts.push({ x: wx, y: wy });
@@ -193,7 +199,7 @@ function drawWaterEffect(
   ctx.save();
 
   // 1. Get polygon points for riverbed / water corridor
-  const poly = getFeaturePolygonPoints(feat, cx, cy, r);
+  const poly = getFeaturePolygonPoints(feat, cx, cy, r, ctx.canvas.width, ctx.canvas.height);
 
   if (poly.length >= 3) {
     createPolygonPath(ctx, poly);
@@ -355,7 +361,7 @@ function drawLavaEffect(
   ctx.save();
 
   // 1. Get polygon points for volcanic chasm
-  const poly = getFeaturePolygonPoints(feat, cx, cy, r);
+  const poly = getFeaturePolygonPoints(feat, cx, cy, r, ctx.canvas.width, ctx.canvas.height);
 
   if (poly.length >= 3) {
     // Ambient Thermal Radiance radiating from chasm (soft multi-stroke replaces expensive per-frame shadowBlur)
@@ -1166,6 +1172,8 @@ export function renderAnimatedFeaturesToCanvas(
 
   // 1. Render Animated Placed Features
   for (const feat of features) {
+    // T22's vortex & rune tiles are already painted on the 6K 2D map; keep its arcane vortex ring 3D-only
+    if (feat.id === 'ch7_af_t22_gravity_vortex') continue;
     const cx = (feat.x / 100) * width;
     const cy = (feat.y / 100) * height;
     const r = (feat.radius / 100) * Math.min(width, height);
@@ -2233,7 +2241,7 @@ export const AnimatedMapOverlay: React.FC<AnimatedMapOverlayProps> = ({
               const cx = (feat.x / 100) * rect.width;
               const cy = (feat.y / 100) * rect.height;
               const r = (feat.radius / 100) * Math.min(rect.width, rect.height);
-              const polyPts = getFeaturePolygonPoints(feat, cx, cy, r);
+              const polyPts = getFeaturePolygonPoints(feat, cx, cy, r, rect.width, rect.height);
               if (polyPts.length < 3) return null;
 
               return (
