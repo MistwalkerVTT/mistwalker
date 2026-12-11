@@ -1110,7 +1110,7 @@ export const DEFAULT_CHARACTERS: Character[] = [
   {
     id: 'char_rum_coastal_crusher',
     forgeBeyondId: 'rum-coastal-crusher',
-    forgeBeyondUrl: '/forgebeyond/character/rum-coastal-crusher',
+    forgeBeyondUrl: '/forgebeyond/sheet/rum-coastal-crusher',
     isForgeBeyondSynced: true,
     ddbCampaignId: '8290280',
     ddbCampaignTitle: 'Osmorton',
@@ -1122,22 +1122,22 @@ export const DEFAULT_CHARACTERS: Character[] = [
     alignment: 'Neutral Good',
     avatarUrl: '/assets/tokens/osmorton/rum_polar_bear.jpg',
     tokenSize: 2,
-    ac: 14,
-    hp: 67,
-    maxHp: 67,
+    ac: 16,
+    hp: 100,
+    maxHp: 100,
     tempHp: 0,
-    hitDice: '8d8',
+    hitDice: '8d10',
     speed: '40 ft., swim 30 ft.',
-    senses: 'Keen Smell (Passive Perception 18; 23 relying on smell)',
+    senses: 'Keen Smell (Passive Perception 16)',
     visionRadius: 60,
-    initiativeBonus: 1,
+    initiativeBonus: 3,
     proficiencyBonus: 3,
-    passivePerception: 18,
-    passiveInsight: 15,
-    passiveInvestigation: 10,
-    stats: { str: 14, dex: 12, con: 16, int: 10, wis: 20, cha: 8 },
-    savingThrows: { str: '+2', dex: '+1', con: '+6', int: '+3', wis: '+8', cha: '-1' },
-    savingThrowModifiers: 'Resilient (CON +6). Advantage on saves vs extreme cold & cold-weather hazards. Advantage on saves vs magical plants (Land\'s Stride).',
+    passivePerception: 16,
+    passiveInsight: 13,
+    passiveInvestigation: 9,
+    stats: { str: 8, dex: 16, con: 18, int: 8, wis: 16, cha: 8 },
+    savingThrows: { str: '-1', dex: '+3', con: '+7', int: '+2', wis: '+6', cha: '-1' },
+    savingThrowModifiers: 'Resilient (CON +7). Advantage on saves vs extreme cold & cold-weather hazards.',
     skillsList: [
       { name: 'Acrobatics', bonus: '+1', proficient: false },
       { name: 'Animal Handling', bonus: '+5', proficient: false },
@@ -1171,8 +1171,10 @@ export const DEFAULT_CHARACTERS: Character[] = [
       { name: 'Wild Shape (2/Short Rest)', type: 'Class Feature', notes: 'Transform into beasts up to CR 1 (4 hrs, Swim/Fly allowed): Giant Eagle (CR 1, 26 HP, fly 80 ft.), Reef Shark (CR 1/2, 22 HP, swim 40 ft.), Octopus (CR 0, 3 HP).' }
     ],
     bonusActions: [
-      { name: 'Misty Step', source: 'Circle of the Land: Coast', description: 'Teleport up to 30 ft. in a swirl of sea mist (2nd-level slot).' },
-      { name: 'Healing Word', source: 'Druid Spell', description: 'Restore 1d4 + 5 HP to a creature within 60 ft. (1st-level slot).' }
+      { name: 'Wrath of the Sea', source: 'Circle of the Sea (2024)', description: 'Expend a use of Wild Shape to manifest a 10-foot Ocean Spray Emanation for 10 minutes. Creatures of your choice within the emanation make a CON save (DC 14) or take 3d6 cold damage and are pushed 15 ft. away.' },
+      { name: 'Healing Word', source: 'Druid Spell (2024)', description: 'Restore 2d4 + 3 HP to a creature within 60 ft. (1st-level slot).' },
+      { name: 'Lesser Restoration', source: 'Druid Spell (2024)', description: 'Touch a creature to end one condition: Blinded, Deafened, Paralyzed, or Poisoned (2nd-level slot).' },
+      { name: 'Produce Flame', source: 'Druid Cantrip (2024)', description: 'Conjure a flickering flame in your hand; take a Magic action to hurl it 60 ft. (+6 to hit, 2d8 fire damage).' }
     ],
     reactions: [
       { name: 'Absorb Elements', description: 'Gain resistance to triggering acid, cold, fire, lightning, or thunder damage until next turn and add +1d6 of that type to your next melee hit.' }
@@ -1182,9 +1184,9 @@ export const DEFAULT_CHARACTERS: Character[] = [
       { category: 'Species', name: 'Keen Smell', description: 'Advantage on Wisdom (Perception) checks that rely on smell (Passive Perception 23).' },
       { category: 'Species', name: 'Arctic Resilience', description: 'Advantage on saving throws against extreme cold and cold-weather hazards.' },
       { category: 'Species', name: 'Bear Casting & Limitations', description: 'Cast Druid spells via glowing blue fur runes & driftwood/bone talismans in your arctic vest. Cannot wear standard humanoid armor or wield humanoid weapons/shields.' },
-      { category: 'Feat', name: 'Resilient (Constitution)', description: '+1 CON (16) and proficiency in Constitution saving throws (+6 total).' },
-      { category: 'Subclass', name: 'Natural Recovery (1/Long Rest)', description: 'During a Short Rest, recover expended spell slots totaling up to 4 levels.' },
-      { category: 'Subclass', name: "Land's Stride (Level 6)", description: 'Ignore nonmagical difficult terrain; pass through nonmagical plants unharmed; Advantage on saves vs magical plants.' }
+      { category: 'Feat', name: 'Resilient (Constitution)', description: '+1 CON (18) and proficiency in Constitution saving throws (+7 total).' },
+      { category: 'Subclass', name: 'Wrath of the Sea (Circle of the Sea)', description: 'As a Bonus Action, expend a use of Wild Shape to surround yourself with a 10-foot Emanation of ocean spray (DC 14 CON save, 3d6 cold damage + 15 ft. push).' },
+      { category: 'Subclass', name: 'Aquatic Affinity (Level 6)', description: 'Wrath of the Sea Emanation increases to 10 feet, and you gain a Swim Speed equal to your Speed.' }
     ],
     equipment: [
       { name: "Arctic Traveler's Harness & Vest (Natural Thick Hide)", quantity: 1, notes: 'AC 14 (13 + DEX); quilted blue wool & leather lined with white fur' },

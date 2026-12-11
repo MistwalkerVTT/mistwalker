@@ -582,7 +582,7 @@ export function parseForgeBeyondDocToCharacter(rawDoc: any, firestoreDocId?: str
   } = {
     id: docId,
     forgeBeyondId: fbId,
-    forgeBeyondUrl: `${FORGEBEYOND_BASE_URL}/character/${fbId}`,
+    forgeBeyondUrl: `${FORGEBEYOND_BASE_URL}/sheet/${fbId}`,
     isForgeBeyondSynced: true,
     ddbCampaignId: isRum ? '8290280' : undefined,
     ddbCampaignTitle: isRum ? 'Osmorton' : undefined,

@@ -407,7 +407,7 @@ export function App({ embedded = false, initialCharacterId, onExitToMistWalker }
         characterName: result.characterName || activeCharacter?.name,
         playerName: activeCharacter?.ownerName,
         avatarUrl:
-          activeCharacter?.id === 'rum-coastal-crusher' || activeCharacter?.id === 'rum-coastal-crusher-2014'
+          activeCharacter?.id === 'rum-coastal-crusher'
             ? '/assets/tokens/osmorton/rum_polar_bear.jpg'
             : activeCharacter?.avatarUrl
       };
