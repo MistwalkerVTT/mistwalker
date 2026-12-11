@@ -432,7 +432,7 @@ export function App({ embedded = false, initialCharacterId, onExitToMistWalker }
           borderColor: 'rgba(255,255,255,0.08)'
         }}
       >
-        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+        <div className="flex items-center gap-1.5 sm:gap-3 min-w-0 flex-1 overflow-hidden">
           {onExitToMistWalker && (
             <button
               onClick={() => {
@@ -448,9 +448,9 @@ export function App({ embedded = false, initialCharacterId, onExitToMistWalker }
           )}
           <button
             onClick={() => navigate('roster')}
-            className="flex items-center gap-1.5 sm:gap-2 font-display font-extrabold text-base sm:text-lg tracking-wide cursor-pointer shrink-0 whitespace-nowrap"
+            className="flex items-center gap-1 sm:gap-2 font-display font-extrabold text-sm sm:text-lg tracking-wide cursor-pointer shrink-0 whitespace-nowrap"
           >
-            <Shield className="w-5 h-5 sm:w-6 sm:h-6 text-[var(--ddb-red)] shrink-0" />
+            <Shield className="w-4 h-4 sm:w-6 sm:h-6 text-[var(--ddb-red)] shrink-0" />
             <span>
               FORGE<span className="text-[var(--ddb-red)]">BEYOND</span>
             </span>
@@ -561,17 +561,20 @@ export function App({ embedded = false, initialCharacterId, onExitToMistWalker }
           {activeCharacter && view !== 'roster' && (
             <button
               onClick={handleManualSave}
-              className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-emerald-500/40 bg-emerald-950/50 hover:bg-emerald-900/60 text-[11px] font-bold text-emerald-300 cursor-pointer"
+              className="flex items-center gap-1 px-2 sm:px-2.5 py-1.5 sm:py-1 rounded-lg border border-emerald-500/40 bg-emerald-950/50 hover:bg-emerald-900/60 text-[11px] font-bold text-emerald-300 cursor-pointer shrink-0 whitespace-nowrap"
               title={isOnline ? 'Saved to cloud & offline cache' : 'Saved locally offline'}
             >
               {saving ? (
                 <>
-                  <Cloud className="w-3.5 h-3.5 animate-pulse" /> Saving...
+                  <Cloud className="w-3.5 h-3.5 animate-pulse" />
+                  <span className="hidden sm:inline">Saving...</span>
                 </>
               ) : (
                 <>
-                  <Check className="w-3.5 h-3.5" />{' '}
-                  {lastSavedAt ? `${isOnline ? 'Saved' : 'Local'} ${lastSavedAt}` : isOnline ? 'Saved' : 'Local'}
+                  <Check className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">
+                    {lastSavedAt ? `${isOnline ? 'Saved' : 'Local'} ${lastSavedAt}` : isOnline ? 'Saved' : 'Local'}
+                  </span>
                 </>
               )}
             </button>
@@ -599,9 +602,11 @@ export function App({ embedded = false, initialCharacterId, onExitToMistWalker }
               {player.isGuest ? (
                 <button
                   onClick={() => setAuthModalOpen(true)}
-                  className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[var(--ddb-red)] hover:bg-[var(--ddb-red-dark)] text-white font-bold uppercase cursor-pointer whitespace-nowrap shrink-0"
+                  className="flex items-center gap-1 px-2 sm:px-2.5 py-1.5 rounded-lg bg-[var(--ddb-red)] hover:bg-[var(--ddb-red-dark)] text-white font-bold uppercase cursor-pointer whitespace-nowrap shrink-0"
+                  title="Sign In"
                 >
-                  <LogIn className="w-3.5 h-3.5" /> Sign In
+                  <LogIn className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Sign In</span>
                 </button>
               ) : (
                 <button

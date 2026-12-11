@@ -2533,12 +2533,17 @@ export const CharacterSheet: React.FC<CharacterSheetProps> = ({
 
                                     {/* Effect Dice Pill + Upcast Drawer Trigger */}
                                     <div className="col-span-4 sm:col-span-3 flex items-center justify-end sm:justify-start gap-1.5">
-                                      {sp.damageDice ? (
+                                      {sp.damageDice ? (() => {
+                                        const cantripMult = computed.totalLevel >= 17 ? 4 : computed.totalLevel >= 11 ? 3 : computed.totalLevel >= 5 ? 2 : 1;
+                                        const effectiveDice = sp.level === 0 && /^1d\d+/i.test(sp.damageDice.trim())
+                                          ? sp.damageDice.trim().replace(/^1(d\d+)/i, `${cantripMult}$1`)
+                                          : sp.damageDice;
+                                        return (
                                         <button
                                           onClick={() =>
                                             onRoll({
                                               label: `${sp.name} (${sp.damageType || 'Effect'})`,
-                                              formula: sp.damageDice!,
+                                              formula: effectiveDice,
                                               rollType: 'damage',
                                               damageType: sp.damageType,
                                               characterName: character.name
@@ -2546,9 +2551,10 @@ export const CharacterSheet: React.FC<CharacterSheetProps> = ({
                                           }
                                           className="ddb-roll-pill px-2 py-0.5 text-[11px] border-amber-500/60 text-amber-200"
                                         >
-                                          {sp.damageDice}
+                                          {effectiveDice}
                                         </button>
-                                      ) : (
+                                        );
+                                      })() : (
                                         <span className="text-[11px] text-slate-400 truncate hidden sm:inline">
                                           {sp.school}
                                         </span>

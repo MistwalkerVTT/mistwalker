@@ -2753,17 +2753,22 @@ export default function PlayerView() {
     try {
       // 1. Check ForgeBeyond live sheet first (e.g. Rum's fb_rum-coastal-crusher)
       const allKnownChars = [...compendiumCharacters, ...DEFAULT_CHARACTERS];
+      const tokNameLower = String(claimedToken.name || '').trim().toLowerCase();
+      const rawTokCharId = String((claimedToken as any).characterId || '');
       const matchedFbChar = allKnownChars.find((c) => {
         const hasFb = Boolean((c as any).forgeBeyondId || (c as any).isForgeBeyondSynced);
         if (!hasFb) return false;
-        const tokCharId = String((claimedToken as any).characterId || '');
-        if (tokCharId && (c.id === tokCharId || `fb_${(c as any).forgeBeyondId}` === tokCharId)) return true;
-        return isDdbMatch(claimedToken.name, tokCharId || claimedToken.id, (claimedToken as any).ddbCharacterId, c.id, c.name);
+        if (rawTokCharId && (c.id === rawTokCharId || `fb_${(c as any).forgeBeyondId}` === rawTokCharId)) return true;
+        const cNameLower = String(c.name || '').trim().toLowerCase();
+        if (tokNameLower && cNameLower && (cNameLower === tokNameLower || cNameLower.includes(tokNameLower) || tokNameLower.includes(cNameLower))) {
+          return true;
+        }
+        return isDdbMatch(claimedToken.name, rawTokCharId || claimedToken.id, (claimedToken as any).ddbCharacterId, c.id, c.name);
       });
-      const rawTokCharId = String((claimedToken as any).characterId || '');
       const fbId =
         (matchedFbChar as any)?.forgeBeyondId ||
-        (rawTokCharId.startsWith('fb_') ? rawTokCharId.replace(/^fb_/, '') : null);
+        (rawTokCharId.startsWith('fb_') ? rawTokCharId.replace(/^fb_/, '') : null) ||
+        (isRumDruidCharacter(claimedToken.name) || isRumDruidCharacter(rawTokCharId) ? 'rum-coastal-crusher' : null);
 
       if (fbId) {
         const freshFbChar = await fetchForgeBeyondCharacterById(db, fbId);
@@ -2805,6 +2810,8 @@ export default function PlayerView() {
           toast.error('Could not reach ForgeBeyond sheet in Firestore', {
             description: 'Using cached local character data.'
           });
+          setHudCharacterData(applyActiveWildShapeOverlay(buildFallbackHudData(claimedToken, claimedStats, compendiumCharacters)));
+          return;
         }
       }
 

@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useRef, useMemo } from 'react';
 import { Dices, X, Trash2, Sparkles, Flame, Heart, Shield, ScrollText } from 'lucide-react';
-import type { DdbDiceRollEvent } from './DdbDiceToast';
+import type { DdbDiceRollEvent } from './DdbLiveRollOverlay';
 
 export interface PlayerRollLogEntry {
   id: string;

@@ -161,6 +161,8 @@ export function scaleCantripDice(baseDice: string | undefined, characterLevel: n
   const m = clean.match(/^(\d+)d(\d+)(.*)$/i);
   if (!m) return baseDice;
   const baseCount = parseInt(m[1], 10);
+  // If sheet already stored scaled cantrip dice (e.g. 2d8 at level 8), do not double-scale
+  if (baseCount !== 1) return baseDice;
   const sides = parseInt(m[2], 10);
   const rest = m[3] || '';
   return `${baseCount * mult}d${sides}${rest}`;

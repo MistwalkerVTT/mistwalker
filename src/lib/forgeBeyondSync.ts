@@ -710,7 +710,7 @@ export async function fetchForgeBeyondCharacterById(
     const snap = await getDoc(docRef);
     if (!snap.exists()) return null;
     const raw = snap.data();
-    return convertForgeBeyondDocToCharacter(snap.id, raw);
+    return parseForgeBeyondDocToCharacter(raw, snap.id);
   } catch (err) {
     console.warn('[ForgeBeyondSync] Failed to fetch ForgeBeyond character:', err);
     return null;
