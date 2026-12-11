@@ -37,6 +37,7 @@ import {
   Sparkles,
   Trash2,
   BookOpen,
+  ScrollText,
   Eye,
   EyeOff,
   Flame,
@@ -109,7 +110,9 @@ import {
   VisionSource,
   VisibilityPolygon
 } from '../lib/visionEngine';
-import { ensureAuth, subscribeToActiveSession, subscribeToCharacters, patchForgeBeyondCharacter } from '../lib/firebase';
+import { db, ensureAuth, subscribeToActiveSession, subscribeToCharacters, patchForgeBeyondCharacter } from '../lib/firebase';
+import { doc, setDoc } from 'firebase/firestore';
+import { fetchForgeBeyondCharacterById } from '../lib/forgeBeyondSync';
 import {
   VttEffectInstance,
   Jb2aAssetDefinition,
@@ -132,6 +135,7 @@ import { TokenBadgesMenuTab } from './TokenBadgesMenuTab';
 import type { PlayerStationMode } from './PlayerStationModal';
 import type { PlayerCharacterChoiceItem } from './PlayerCharacterSelectModal';
 import { PlayerHeroDock } from './PlayerHeroDock';
+import { PlayerRollLogDrawer } from './PlayerRollLogDrawer';
 import { useMartialDamageRiders } from '../hooks/useMartialDamageRiders';
 import { CombatDicePromptModal, PendingCombatRoll, RollAdvantageMode } from './CombatDicePromptModal';
 import {
@@ -2079,6 +2083,10 @@ export default function PlayerView() {
   const [autoApplyMonsterDamage, setAutoApplyMonsterDamage] = useState<boolean>(true);
   const [pendingCombatRoll, setPendingCombatRoll] = useState<PendingCombatRoll | null>(null);
   const [showCharacterSelectModal, setShowCharacterSelectModal] = useState<boolean>(false);
+  const [showRollLog, setShowRollLog] = useState<boolean>(false);
+  const [rollLogUnreadCount, setRollLogUnreadCount] = useState<number>(0);
+  const [isSavingPlayerState, setIsSavingPlayerState] = useState<boolean>(false);
+  const [recentlySavedPlayerState, setRecentlySavedPlayerState] = useState<boolean>(false);
   const [isCurrentCharacterPrivate, setIsCurrentCharacterPrivate] = useState<boolean>(false);
   const [showWildShapeModal, setShowWildShapeModal] = useState<boolean>(false);
   const [polymorphPending, setPolymorphPending] = useState<{
@@ -2352,13 +2360,6 @@ export default function PlayerView() {
   useEffect(() => {
     videoCacheManager.prewarmTopSpells();
   }, []);
-
-  // If remote player mode is active and no character is claimed yet, prompt character selection
-  useEffect(() => {
-    if (stationMode === 'remote_player' && !claimedTokenId && !showStationModal && !showCampaignSelectModal) {
-      setShowCharacterSelectModal(true);
-    }
-  }, [stationMode, claimedTokenId, showStationModal, showCampaignSelectModal]);
 
   // Automatically reconcile claimedTokenId when tokens change (e.g. across scene transitions where token IDs differ)
   useEffect(() => {
@@ -2723,7 +2724,16 @@ export default function PlayerView() {
   const syncHudFromDdb = useCallback(async (forceRefresh = false, overrideEnabled?: boolean) => {
     if (!claimedToken) {
       setHudCharacterData(null);
+      if (forceRefresh) {
+        toast.info('Claim your token on the board first to sync your character sheet.');
+      }
       return;
+    }
+
+    // If the user explicitly clicked Sync while toggle was OFF, turn it back ON and proceed
+    if (forceRefresh && !isDdbSyncEnabledRef.current && overrideEnabled === undefined) {
+      isDdbSyncEnabledRef.current = true;
+      setIsDdbSyncEnabled(true);
     }
 
     const syncAllowed = overrideEnabled !== undefined ? overrideEnabled : isDdbSyncEnabledRef.current;
@@ -2740,6 +2750,64 @@ export default function PlayerView() {
 
     setIsSyncingHudDdb(true);
     try {
+      // 1. Check ForgeBeyond live sheet first (e.g. Rum's fb_rum-coastal-crusher)
+      const allKnownChars = [...compendiumCharacters, ...DEFAULT_CHARACTERS];
+      const matchedFbChar = allKnownChars.find((c) => {
+        const hasFb = Boolean((c as any).forgeBeyondId || (c as any).isForgeBeyondSynced);
+        if (!hasFb) return false;
+        const tokCharId = String((claimedToken as any).characterId || '');
+        if (tokCharId && (c.id === tokCharId || `fb_${(c as any).forgeBeyondId}` === tokCharId)) return true;
+        return isDdbMatch(claimedToken.name, tokCharId || claimedToken.id, (claimedToken as any).ddbCharacterId, c.id, c.name);
+      });
+      const rawTokCharId = String((claimedToken as any).characterId || '');
+      const fbId =
+        (matchedFbChar as any)?.forgeBeyondId ||
+        (rawTokCharId.startsWith('fb_') ? rawTokCharId.replace(/^fb_/, '') : null);
+
+      if (fbId) {
+        const freshFbChar = await fetchForgeBeyondCharacterById(db, fbId);
+        if (freshFbChar) {
+          const updatedPool = mergeForgeBeyondIntoList(compendiumCharacters, [freshFbChar]);
+          setCompendiumCharacters(updatedPool);
+          const charKey = String(claimedToken.id || freshFbChar.name);
+          if (forceRefresh) {
+            delete manualSpellSlotsRef.current[charKey];
+            delete manualHpOverrideRef.current[charKey];
+          }
+          const rebuilt = applyActiveWildShapeOverlay(
+            buildFallbackHudData(claimedToken, claimedStats, updatedPool)
+          );
+          setHudCharacterData(rebuilt);
+
+          // Mirror fresh HP / AC onto board token
+          if (typeof freshFbChar.hp === 'number' && typeof freshFbChar.maxHp === 'number') {
+            const tokenPatch: Partial<Token> = {
+              hp: freshFbChar.hp,
+              currentHp: freshFbChar.hp,
+              maxHp: freshFbChar.maxHp,
+              tempHp: freshFbChar.tempHp ?? 0,
+              ac: freshFbChar.ac ?? claimedToken.ac
+            };
+            setTokens(prev => prev.map(t => (t.id === claimedToken.id ? { ...t, ...tokenPatch } : t)));
+            if (socketRef.current?.connected) {
+              socketRef.current.emit('UPDATE_TOKEN', { id: claimedToken.id, updates: tokenPatch });
+            }
+          }
+
+          if (forceRefresh) {
+            toast.success(`Synced ${freshFbChar.name} from ForgeBeyond!`, {
+              description: `HP ${freshFbChar.hp}/${freshFbChar.maxHp} • AC ${freshFbChar.ac} • ${(rebuilt.spells || []).length} Spells`
+            });
+          }
+          return;
+        } else if (forceRefresh) {
+          toast.error('Could not reach ForgeBeyond sheet in Firestore', {
+            description: 'Using cached local character data.'
+          });
+        }
+      }
+
+      // 2. Check D&D Beyond live sheet
       let targetDdbId = resolvedClaimedDdbId;
 
       // If not found in local character list yet, check live campaign sync cache on server
@@ -2791,6 +2859,22 @@ export default function PlayerView() {
               ...data,
               avatarUrl: claimedToken.url || claimedToken.avatarUrl || data.avatarUrl || getCharacterTokenUrl(data.name)
             }, charKey)));
+
+            // On manual sync, also mirror updated HP / AC to the board token
+            if (forceRefresh && typeof data.currentHp === 'number' && typeof data.maxHp === 'number') {
+              const tokenPatch: Partial<Token> = {
+                hp: data.currentHp,
+                currentHp: data.currentHp,
+                maxHp: data.maxHp,
+                tempHp: data.tempHp ?? 0,
+                ac: data.ac ?? claimedToken.ac
+              };
+              setTokens(prev => prev.map(t => (t.id === claimedToken.id ? { ...t, ...tokenPatch } : t)));
+              if (socketRef.current?.connected) {
+                socketRef.current.emit('UPDATE_TOKEN', { id: claimedToken.id, updates: tokenPatch });
+              }
+            }
+
             if (forceRefresh) {
               toast.success(`Synced ${data.name} from D&D Beyond!`, {
                 description: `${(data.attacks || []).length} Attacks • ${(data.bonusActions || []).length} Bonus • ${(data.spells || []).length} Spells • ${(data.special || []).length} Special`
@@ -2809,17 +2893,137 @@ export default function PlayerView() {
               avatarUrl: claimedToken.url || claimedToken.avatarUrl || getCharacterTokenUrl(claimedToken.name)
             });
           }
+          if (forceRefresh) {
+            toast.warning(`${claimedToken.name}'s D&D Beyond sheet is set to Private.`);
+          }
+        } else if (forceRefresh) {
+          toast.error(`D&D Beyond sync returned HTTP ${res.status}`, {
+            description: 'Check that the character sheet is Public or Cobalt sync is active.'
+          });
         }
+      } else if (forceRefresh) {
+        toast.info(`Refreshed local stats for ${claimedToken.name}`, {
+          description: 'No D&D Beyond or ForgeBeyond sheet ID linked to this token.'
+        });
       }
 
       setHudCharacterData(applyActiveWildShapeOverlay(buildFallbackHudData(claimedToken, claimedStats, compendiumCharacters)));
     } catch (err) {
-      console.warn('[PlayerView] Failed fetching DDB HUD data:', err);
+      console.warn('[PlayerView] Failed fetching live HUD data:', err);
+      if (forceRefresh) {
+        toast.error('Character sync failed', {
+          description: 'Network or server error while pulling latest character sheet.'
+        });
+      }
       setHudCharacterData(applyActiveWildShapeOverlay(buildFallbackHudData(claimedToken, claimedStats, compendiumCharacters)));
     } finally {
       setIsSyncingHudDdb(false);
     }
-  }, [claimedToken, resolvedClaimedDdbId, claimedStats, compendiumCharacters, applyActiveWildShapeOverlay]);
+  }, [claimedToken, resolvedClaimedDdbId, claimedStats, compendiumCharacters, applyActiveWildShapeOverlay, applyManualHudOverrides, mergeForgeBeyondIntoList]);
+
+  const handleSavePlayerState = useCallback(async () => {
+    if (!claimedToken && !hudCharacterData) {
+      toast.info('Claim a character token first to save your state.');
+      return;
+    }
+    setIsSavingPlayerState(true);
+    try {
+      const charName = hudCharacterData?.name || claimedToken?.name || 'Adventurer';
+      const charKey = String(
+        resolvedClaimedDdbId ||
+        (claimedToken as any)?.characterId ||
+        claimedToken?.id ||
+        charName.toLowerCase().replace(/[^a-z0-9]+/g, '_')
+      );
+      const currentHp = hudCharacterData?.currentHp ?? claimedToken?.currentHp ?? claimedToken?.hp ?? 0;
+      const maxHp = hudCharacterData?.maxHp ?? claimedToken?.maxHp ?? claimedToken?.hp ?? currentHp;
+      const tempHp = hudCharacterData?.tempHp ?? claimedToken?.tempHp ?? 0;
+      const spellSlots = hudCharacterData?.spellSlots || {};
+      const savedAt = new Date().toISOString();
+
+      const snapshot = {
+        charKey,
+        characterName: charName,
+        tokenId: claimedToken?.id || null,
+        currentHp,
+        maxHp,
+        tempHp,
+        ac: hudCharacterData?.ac ?? claimedToken?.ac ?? 10,
+        spellSlots,
+        conditions: claimedToken?.conditions || [],
+        savedAt
+      };
+
+      // 1. Save locally to localStorage
+      if (typeof window !== 'undefined') {
+        try {
+          localStorage.setItem(`mistwalker_player_saved_state_v1_${charKey}`, JSON.stringify(snapshot));
+          if (claimedToken?.id) {
+            localStorage.setItem('mistwalker_player_claimed_token', claimedToken.id);
+          }
+          if (charName) {
+            localStorage.setItem('mistwalker_player_claimed_name', charName);
+          }
+        } catch {
+          // Ignore storage quota issues
+        }
+      }
+
+      // 2. Broadcast latest HP / Temp HP / conditions to DM & live VTT session
+      if (claimedToken?.id && socketRef.current?.connected) {
+        socketRef.current.emit('UPDATE_TOKEN', {
+          id: claimedToken.id,
+          updates: {
+            hp: currentHp,
+            currentHp,
+            maxHp,
+            tempHp,
+            conditions: claimedToken.conditions || []
+          }
+        });
+      }
+
+      // 3. Persist cloud backup to Firestore `player_saves`
+      try {
+        await setDoc(doc(db, 'player_saves', charKey), snapshot, { merge: true });
+      } catch (fsErr) {
+        console.warn('[PlayerView] Cloud player_saves write skipped:', fsErr);
+      }
+
+      // 4. If ForgeBeyond character (e.g. Rum), also write HP & spell slots directly to ForgeBeyond sheet
+      const allKnownChars = [...compendiumCharacters, ...DEFAULT_CHARACTERS];
+      const matchedFb = allKnownChars.find(
+        (c) =>
+          (c as any).isForgeBeyondSynced &&
+          (c.id === (claimedToken as any)?.characterId ||
+            (c.name && charName && charName.toLowerCase().startsWith(c.name.toLowerCase())))
+      );
+      if (matchedFb && (matchedFb as any).forgeBeyondId) {
+        const spellSlotsUsed: Record<string, number> = {};
+        Object.entries(spellSlots).forEach(([lvl, slot]: [string, any]) => {
+          if (slot && typeof slot.total === 'number' && typeof slot.available === 'number') {
+            spellSlotsUsed[lvl] = Math.max(0, slot.total - slot.available);
+          }
+        });
+        await patchForgeBeyondCharacter((matchedFb as any).forgeBeyondId, {
+          hpCurrent: currentHp,
+          hpTemp: tempHp,
+          ...(Object.keys(spellSlotsUsed).length > 0 ? { spellSlotsUsed } : {})
+        });
+      }
+
+      setRecentlySavedPlayerState(true);
+      setTimeout(() => setRecentlySavedPlayerState(false), 2500);
+      toast.success(`Saved ${charName}!`, {
+        description: `HP ${currentHp}/${maxHp}${tempHp > 0 ? ` (+${tempHp} Temp)` : ''} & spell slots backed up at ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.`
+      });
+    } catch (err) {
+      console.warn('[PlayerView] Save failed:', err);
+      toast.error('Failed to save character state');
+    } finally {
+      setIsSavingPlayerState(false);
+    }
+  }, [claimedToken, hudCharacterData, resolvedClaimedDdbId, compendiumCharacters]);
 
   const handleToggleDdbSync = useCallback((nextEnabled: boolean) => {
     isDdbSyncEnabledRef.current = nextEnabled;
@@ -5509,7 +5713,7 @@ export default function PlayerView() {
       sessionStorage.setItem('mistwalker_player_station_mode', mode);
     }
     if (mode === 'remote_player') {
-      setShowCharacterSelectModal(true);
+      toast.success('Remote Player View active — click your token on the board to claim it.');
     } else {
       toast.success('Digital TV Table Mode active: Clean battlemap presentation.');
     }
@@ -5593,8 +5797,6 @@ export default function PlayerView() {
           isOnMap: false,
           isClaimed: true
         });
-      } else {
-        setShowCharacterSelectModal(true);
       }
     } else if (pendingCampaignTargetMode === 'arena') {
       setShowArenaMode(true);
@@ -11662,8 +11864,45 @@ export default function PlayerView() {
           collapseRequestTick={hudCollapseTick}
           onAdjustHp={handleAdjustHp}
           onAdjustSpellSlot={handleAdjustSpellSlot}
+          onOpenRollLog={() => setShowRollLog(prev => !prev)}
+          isRollLogOpen={showRollLog}
+          rollLogUnreadCount={rollLogUnreadCount}
+          onSavePlayerState={handleSavePlayerState}
+          isSavingPlayerState={isSavingPlayerState}
+          recentlySavedPlayerState={recentlySavedPlayerState}
         />
       )}
+
+      {/* Floating Roll Log Toggle when HUD is not visible (e.g. before claiming a token) */}
+      {(!claimedToken || !hudCharacterData || stationMode !== 'remote_player') && !isUiMinimized && (
+        <button
+          type="button"
+          onClick={() => setShowRollLog(prev => !prev)}
+          className={`fixed bottom-4 right-4 z-[140] px-3 py-2 rounded-xl border font-mono text-xs font-bold flex items-center gap-2 shadow-lg transition-all cursor-pointer pointer-events-auto ${
+            showRollLog
+              ? 'bg-amber-500/25 border-amber-400 text-amber-200'
+              : 'bg-zinc-950/90 hover:bg-zinc-900 border-amber-500/40 text-amber-300'
+          }`}
+          title="Toggle Player Roll Log"
+        >
+          <ScrollText className="w-4 h-4" />
+          <span>Roll Log</span>
+          {rollLogUnreadCount > 0 && !showRollLog && (
+            <span className="px-1.5 py-0.2 rounded-full bg-amber-500 text-zinc-950 text-[10px] font-extrabold">
+              {rollLogUnreadCount}
+            </span>
+          )}
+        </button>
+      )}
+
+      {/* Live Player Roll Log Drawer */}
+      <PlayerRollLogDrawer
+        isOpen={showRollLog}
+        onClose={() => setShowRollLog(false)}
+        socket={socketRef.current}
+        myCharacterName={hudCharacterData?.name || claimedToken?.name}
+        onUnreadCountChange={setRollLogUnreadCount}
+      />
 
       {/* ========================================================= */}
       {/* Druid Wild Shape Modal (Circle of the Moon)               */}
@@ -11725,9 +11964,7 @@ export default function PlayerView() {
           <PlayerStationModal
             isOpen={showStationModal}
             onSelectStation={(mode) => {
-              setShowStationModal(false);
-              setPendingCampaignTargetMode(mode);
-              setShowCampaignSelectModal(true);
+              handleSelectStationMode(mode);
             }}
             onEnterArena={() => {
               setShowStationModal(false);

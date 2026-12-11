@@ -694,3 +694,25 @@ export async function patchForgeBeyondSheetInFirestore(
     return false;
   }
 }
+
+/**
+ * Fetches a single live ForgeBeyond character sheet directly from Firestore (`characters/fb_<id>`)
+ * and converts it into a MistWalker Character for on-demand in-game Player Sync.
+ */
+export async function fetchForgeBeyondCharacterById(
+  db: any,
+  forgeBeyondId: string
+): Promise<Character | null> {
+  if (!db || !forgeBeyondId) return null;
+  try {
+    const cleanId = forgeBeyondId.replace(/^fb_/, '').trim();
+    const docRef = doc(db, 'characters', `fb_${cleanId}`);
+    const snap = await getDoc(docRef);
+    if (!snap.exists()) return null;
+    const raw = snap.data();
+    return convertForgeBeyondDocToCharacter(snap.id, raw);
+  } catch (err) {
+    console.warn('[ForgeBeyondSync] Failed to fetch ForgeBeyond character:', err);
+    return null;
+  }
+}

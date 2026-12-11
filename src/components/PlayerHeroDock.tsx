@@ -25,7 +25,9 @@ import {
   GripHorizontal,
   PawPrint,
   Dices,
-  ScrollText
+  ScrollText,
+  Save,
+  Check
 } from 'lucide-react';
 import {
   HudCharacterData,
@@ -88,6 +90,12 @@ interface PlayerHeroDockProps {
   multiTargetMax?: number;
   onConfirmMultiTarget?: () => void;
   onRemoveMultiTarget?: (tokenId: string) => void;
+  onOpenRollLog?: () => void;
+  isRollLogOpen?: boolean;
+  rollLogUnreadCount?: number;
+  onSavePlayerState?: () => void;
+  isSavingPlayerState?: boolean;
+  recentlySavedPlayerState?: boolean;
 }
 
 export const PlayerHeroDock: React.FC<PlayerHeroDockProps> = React.memo(({
@@ -128,7 +136,13 @@ export const PlayerHeroDock: React.FC<PlayerHeroDockProps> = React.memo(({
   multiTargetMax = 0,
   onConfirmMultiTarget,
   onRemoveMultiTarget,
-  martialRidersController
+  martialRidersController,
+  onOpenRollLog,
+  isRollLogOpen = false,
+  rollLogUnreadCount = 0,
+  onSavePlayerState,
+  isSavingPlayerState = false,
+  recentlySavedPlayerState = false
 }) => {
   const internalRiders = useMartialDamageRiders({
     characterData,
@@ -1826,14 +1840,53 @@ export const PlayerHeroDock: React.FC<PlayerHeroDockProps> = React.memo(({
               </button>
             )}
 
-            {isDdbSyncEnabled && onRefreshDdb && (
+            {onRefreshDdb && (
               <button
                 type="button"
                 onClick={onRefreshDdb}
-                className="p-2 rounded-lg bg-zinc-900 text-emerald-400 hover:text-emerald-300 border border-zinc-800 cursor-pointer"
-                title="Sync Live from D&D Beyond"
+                disabled={isSyncingDdb}
+                className="px-2 py-1.5 rounded-lg bg-zinc-900 text-emerald-400 hover:text-emerald-300 border border-emerald-500/40 cursor-pointer flex items-center gap-1 text-[10px] font-mono font-bold disabled:opacity-60"
+                title="Sync Live Sheet Now"
               >
-                <RefreshCw className={`w-3.5 h-3.5 ${isSyncingDdb ? 'animate-spin' : ''}`} />
+                <RefreshCw className={`w-3 h-3 ${isSyncingDdb ? 'animate-spin' : ''}`} />
+                <span>Sync</span>
+              </button>
+            )}
+
+            {onSavePlayerState && (
+              <button
+                type="button"
+                onClick={onSavePlayerState}
+                disabled={isSavingPlayerState}
+                className={`px-2 py-1.5 rounded-lg border cursor-pointer flex items-center gap-1 text-[10px] font-mono font-bold transition-all ${
+                  recentlySavedPlayerState
+                    ? 'bg-emerald-950/80 border-emerald-500/60 text-emerald-300'
+                    : 'bg-zinc-900 border-sky-500/40 text-sky-300 hover:text-white'
+                }`}
+                title="Save your HP, spell slots, and session state"
+              >
+                {recentlySavedPlayerState ? <Check className="w-3 h-3" /> : <Save className="w-3 h-3" />}
+                <span>{recentlySavedPlayerState ? 'Saved' : 'Save'}</span>
+              </button>
+            )}
+
+            {onOpenRollLog && (
+              <button
+                type="button"
+                onClick={onOpenRollLog}
+                className={`relative p-2 rounded-lg border cursor-pointer transition-all ${
+                  isRollLogOpen
+                    ? 'bg-amber-500/20 border-amber-400 text-amber-300'
+                    : 'bg-zinc-900 border-zinc-800 text-amber-300 hover:text-amber-200'
+                }`}
+                title="Open Roll Log"
+              >
+                <ScrollText className="w-3.5 h-3.5" />
+                {rollLogUnreadCount > 0 && !isRollLogOpen && (
+                  <span className="absolute -top-1 -right-1 min-w-[14px] h-3.5 px-1 rounded-full bg-amber-500 text-zinc-950 text-[8px] font-mono font-extrabold flex items-center justify-center">
+                    {rollLogUnreadCount}
+                  </span>
+                )}
               </button>
             )}
 
@@ -1968,14 +2021,49 @@ export const PlayerHeroDock: React.FC<PlayerHeroDockProps> = React.memo(({
                   <span>DDB Sync: {isDdbSyncEnabled ? 'ON' : 'OFF'}</span>
                 </button>
               )}
-              {isDdbSyncEnabled && onRefreshDdb && (
+              {onRefreshDdb && (
                 <button
                   type="button"
                   onClick={onRefreshDdb}
-                  className="px-2.5 py-1.5 rounded-lg bg-zinc-900 text-emerald-400 hover:text-white border border-zinc-800 transition-colors cursor-pointer flex items-center gap-1 text-[10px] font-mono font-bold"
+                  disabled={isSyncingDdb}
+                  className="px-2.5 py-1.5 rounded-lg bg-zinc-900 text-emerald-400 hover:text-white border border-emerald-500/40 transition-colors cursor-pointer flex items-center gap-1 text-[10px] font-mono font-bold disabled:opacity-60"
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${isSyncingDdb ? 'animate-spin' : ''}`} />
-                  <span>Sync</span>
+                  <span>{isSyncingDdb ? 'Syncing...' : 'Sync'}</span>
+                </button>
+              )}
+              {onSavePlayerState && (
+                <button
+                  type="button"
+                  onClick={onSavePlayerState}
+                  disabled={isSavingPlayerState}
+                  className={`px-2.5 py-1.5 rounded-lg border transition-colors cursor-pointer flex items-center gap-1 text-[10px] font-mono font-bold ${
+                    recentlySavedPlayerState
+                      ? 'bg-emerald-950/80 border-emerald-500/60 text-emerald-300'
+                      : 'bg-zinc-900 border-sky-500/40 text-sky-300 hover:text-white'
+                  }`}
+                >
+                  {recentlySavedPlayerState ? <Check className="w-3.5 h-3.5" /> : <Save className="w-3.5 h-3.5" />}
+                  <span>{recentlySavedPlayerState ? 'Saved' : 'Save'}</span>
+                </button>
+              )}
+              {onOpenRollLog && (
+                <button
+                  type="button"
+                  onClick={onOpenRollLog}
+                  className={`relative px-2.5 py-1.5 rounded-lg border transition-colors cursor-pointer flex items-center gap-1 text-[10px] font-mono font-bold ${
+                    isRollLogOpen
+                      ? 'bg-amber-500/20 border-amber-400 text-amber-200'
+                      : 'bg-zinc-900 border-zinc-800 text-amber-300 hover:text-white'
+                  }`}
+                >
+                  <ScrollText className="w-3.5 h-3.5" />
+                  <span>Rolls</span>
+                  {rollLogUnreadCount > 0 && !isRollLogOpen && (
+                    <span className="ml-0.5 px-1 rounded-full bg-amber-500 text-zinc-950 text-[9px] font-extrabold">
+                      {rollLogUnreadCount}
+                    </span>
+                  )}
                 </button>
               )}
               <button
@@ -2583,14 +2671,56 @@ export const PlayerHeroDock: React.FC<PlayerHeroDockProps> = React.memo(({
               </button>
             )}
 
-            {isDdbSyncEnabled && onRefreshDdb && (
+            {onRefreshDdb && (
               <button
                 type="button"
                 onClick={onRefreshDdb}
-                className="p-1.5 rounded-xl bg-zinc-950 hover:bg-zinc-800 text-emerald-400 hover:text-emerald-300 border border-zinc-800 transition-colors cursor-pointer flex items-center justify-center"
-                title="Pull latest Attacks, Actions, Bonus Actions & Spells from D&D Beyond now"
+                disabled={isSyncingDdb}
+                className="px-2.5 py-1.5 rounded-xl bg-zinc-950 hover:bg-zinc-800 text-emerald-400 hover:text-emerald-300 border border-emerald-500/40 transition-colors cursor-pointer flex items-center justify-center gap-1.5 text-[11px] font-mono font-bold disabled:opacity-60"
+                title="Pull latest HP, AC, Attacks, Actions & Spells from D&D Beyond or ForgeBeyond now"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${isSyncingDdb ? 'animate-spin' : ''}`} />
+                <span className="hidden lg:inline">{isSyncingDdb ? 'Syncing...' : 'Sync'}</span>
+              </button>
+            )}
+
+            {onSavePlayerState && (
+              <button
+                type="button"
+                onClick={onSavePlayerState}
+                disabled={isSavingPlayerState}
+                className={`px-2.5 py-1.5 rounded-xl border transition-all cursor-pointer flex items-center justify-center gap-1.5 text-[11px] font-mono font-bold ${
+                  recentlySavedPlayerState
+                    ? 'bg-emerald-950/80 border-emerald-500/60 text-emerald-300'
+                    : 'bg-zinc-950 hover:bg-zinc-800 text-sky-300 hover:text-sky-200 border-sky-500/40'
+                }`}
+                title="Save your HP, temp HP, spell slots, and session state"
+              >
+                {recentlySavedPlayerState ? <Check className="w-3.5 h-3.5" /> : <Save className="w-3.5 h-3.5" />}
+                <span className="hidden lg:inline">
+                  {isSavingPlayerState ? 'Saving...' : recentlySavedPlayerState ? 'Saved' : 'Save'}
+                </span>
+              </button>
+            )}
+
+            {onOpenRollLog && (
+              <button
+                type="button"
+                onClick={onOpenRollLog}
+                className={`relative px-2.5 py-1.5 rounded-xl border transition-all cursor-pointer flex items-center justify-center gap-1.5 text-[11px] font-mono font-bold ${
+                  isRollLogOpen
+                    ? 'bg-amber-500/20 border-amber-400 text-amber-200 shadow-sm'
+                    : 'bg-zinc-950 hover:bg-zinc-800 text-amber-300 hover:text-amber-200 border-zinc-800'
+                }`}
+                title="Toggle Player Roll Log"
+              >
+                <ScrollText className="w-3.5 h-3.5" />
+                <span className="hidden lg:inline">Roll Log</span>
+                {rollLogUnreadCount > 0 && !isRollLogOpen && (
+                  <span className="absolute -top-1.5 -right-1.5 min-w-[16px] h-4 px-1 rounded-full bg-amber-500 text-zinc-950 text-[9px] font-mono font-extrabold flex items-center justify-center shadow">
+                    {rollLogUnreadCount}
+                  </span>
+                )}
               </button>
             )}
 

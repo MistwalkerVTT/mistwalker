@@ -76,6 +76,9 @@ export const DiceTableOverlay: React.FC<Props> = ({
       }
     }
     setActiveRollToast(rollData);
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('mistwalker:roll-logged', { detail: rollData }));
+    }
 
     // If Nat 20, trigger critical hit screen shake
     const actionLower = (rollData.action || '').toLowerCase();
