@@ -1117,7 +1117,7 @@ export const DEFAULT_CHARACTERS: Character[] = [
     playerName: 'Scott',
     name: 'Rum ("Rumble")',
     race: 'Awakened Polar Bear (Cursed Wild Shape)',
-    classLevel: 'Druid 8 (Circle of the Land: Coast)',
+    classLevel: 'Druid 8 (Circle of the Sea)',
     background: 'Entertainer (Gladiator)',
     alignment: 'Neutral Good',
     avatarUrl: '/assets/tokens/osmorton/rum_polar_bear.jpg',
@@ -1214,14 +1214,14 @@ export const DEFAULT_CHARACTERS: Character[] = [
       backstory: 'Once forced to fight in exhibition arenas as "Rumble, the Coastal Crusher", Rum swore off violence after escaping into the sea. Now he sails with Wulken Haverstaad, painting watercolors with a brush held in his teeth and protecting his friends with coastal druidic magic.'
     },
     spellcastingAbility: 'WIS',
-    spellSaveDC: 16,
-    spellAttackBonus: '+8',
+    spellSaveDC: 14,
+    spellAttackBonus: '+6',
     spells: [
-      'Shape Water', 'Guidance', 'Thorn Whip',
-      'Absorb Elements', 'Create or Destroy Water', 'Cure Wounds', 'Healing Word', 'Speak with Animals',
-      'Mirror Image', 'Misty Step', 'Lesser Restoration', 'Pass Without Trace', 'Hold Person',
-      'Water Breathing', 'Water Walk', 'Dispel Magic', 'Tidal Wave', 'Wall of Water',
-      'Control Water', 'Freedom of Movement', 'Polymorph', 'Watery Sphere'
+      'Guidance', 'Ray of Frost', 'Shape Water', 'Produce Flame',
+      'Speak with Animals', 'Fog Cloud', 'Thunderwave', 'Absorb Elements', 'Healing Word', 'Detect Poison and Disease', 'Goodberry',
+      'Gust of Wind', 'Shatter', 'Lesser Restoration', 'Flaming Sphere',
+      'Lightning Bolt', 'Water Breathing', 'Revivify', 'Water Walk', 'Tidal Wave',
+      'Control Water', 'Ice Storm', 'Fire Shield', 'Polymorph', 'Conjure Minor Elementals'
     ],
     notes: 'Campaign: Osmorton (8290280). Player: Scott. Imported from ForgeBeyond (rum-coastal-crusher). Large token (2×2).',
     createdAt: Date.now(),

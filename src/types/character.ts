@@ -48,6 +48,11 @@ export interface CharacterSpellItem {
   components?: string;
   duration?: string;
   damage?: string;
+  damageDice?: string;
+  damageType?: string;
+  isAttack?: boolean;
+  saveAbility?: string;
+  alwaysPrepared?: boolean;
   notes?: string;
   prepared?: boolean;
 }

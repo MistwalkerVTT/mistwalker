@@ -1339,32 +1339,43 @@ const buildFallbackHudData = (token: Token, stats: any, customChars?: Character[
   const spellSaveDc = 8 + profBonus + spellMod;
 
   if (matchedChar && Array.isArray(matchedChar.spells) && matchedChar.spells.length > 0) {
+    const sheetSpellList = Array.isArray((matchedChar as any).spellList) ? (matchedChar as any).spellList : [];
     matchedChar.spells.forEach((spName, idx) => {
       const lower = spName.toLowerCase();
+      const sheetSpell = sheetSpellList.find((s: any) => String(s?.name || '').trim().toLowerCase() === lower);
       const rule = lookupDndRuleDetails(spName, 'spell');
       const matchedAsset = findJb2aAsset(spName);
-      const baseLvl = rule?.level !== undefined
-        ? rule.level
-        : (lower.includes('blast') || lower.includes('bolt') || lower.includes('mockery') || lower.includes('flame') || lower.includes('guidance') || lower.includes('light') || lower.includes('prestidigitation') || lower.includes('mage hand') || lower.includes('minor illusion') || lower.includes('thaumaturgy') || lower.includes('druidcraft') || lower.includes('frostbite') || lower.includes('starry wisp') || lower.includes('elementalism') || lower.includes('message') || lower.includes('spare the dying') || lower.includes('blade ward') || lower.includes('booming blade') || lower.includes('toll the dead') ? 0 : 1);
-      const isHeal = Boolean(rule?.isHeal || lower.includes('cure') || lower.includes('heal') || lower.includes('revivify') || lower.includes('restoration') || lower.includes('aid') || lower.includes('goodberry') || lower.includes("heroes' feast"));
-      let baseFormula = rule?.damageFormula;
+      const baseLvl = typeof sheetSpell?.level === 'number'
+        ? sheetSpell.level
+        : rule?.level !== undefined
+          ? rule.level
+          : (lower.includes('blast') || lower.includes('bolt') || lower.includes('mockery') || lower.includes('flame') || lower.includes('guidance') || lower.includes('light') || lower.includes('prestidigitation') || lower.includes('mage hand') || lower.includes('minor illusion') || lower.includes('thaumaturgy') || lower.includes('druidcraft') || lower.includes('frostbite') || lower.includes('starry wisp') || lower.includes('elementalism') || lower.includes('message') || lower.includes('spare the dying') || lower.includes('blade ward') || lower.includes('booming blade') || lower.includes('toll the dead') ? 0 : 1);
+      const isHeal = Boolean(
+        (sheetSpell?.damageType && String(sheetSpell.damageType).toLowerCase() === 'healing') ||
+        rule?.isHeal ||
+        lower.includes('cure') || lower.includes('heal') || lower.includes('revivify') || lower.includes('restoration') || lower.includes('aid') || lower.includes('goodberry') || lower.includes("heroes' feast")
+      );
+      let baseFormula = sheetSpell?.damageDice || rule?.damageFormula;
       if (baseFormula && baseLvl === 0) {
         const cantripMult = totalLevel >= 17 ? 4 : totalLevel >= 11 ? 3 : totalLevel >= 5 ? 2 : 1;
         baseFormula = baseFormula.replace(/^1(d\d+)/i, `${cantripMult}$1`);
       } else if (
         baseFormula &&
         isHeal &&
-        (lower.includes('cure wounds') || lower.includes('healing word') || lower.includes('prayer of healing'))
+        (lower.includes('cure wounds') || lower.includes('healing word') || lower.includes('prayer of healing')) &&
+        !baseFormula.includes('+')
       ) {
         baseFormula = `${baseFormula} + ${Math.max(1, spellMod)}`;
-      } else if (baseFormula && lower.includes('spiritual weapon')) {
+      } else if (baseFormula && lower.includes('spiritual weapon') && !baseFormula.includes('+')) {
         baseFormula = `${baseFormula} + ${Math.max(1, spellMod)}`;
       }
-      const castingTime = rule?.castingTime || (lower.includes('healing word') || lower.includes('mark') || lower.includes('hex') || lower.includes('misty step') || lower.includes('shield of faith') || lower.includes('sanctuary') || lower.includes('spiritual weapon') || lower.includes('holy weapon') || lower.includes('divine word') || lower.includes('smite') ? '1 Bonus Action' : lower.includes('counterspell') || lower === 'shield' || lower.includes('absorb elements') || lower.includes('hellish rebuke') || lower.includes('silvery barbs') ? '1 Reaction' : '1 Action');
+      const castingTime = sheetSpell?.castingTime || rule?.castingTime || (lower.includes('healing word') || lower.includes('mark') || lower.includes('hex') || lower.includes('misty step') || lower.includes('shield of faith') || lower.includes('sanctuary') || lower.includes('spiritual weapon') || lower.includes('holy weapon') || lower.includes('divine word') || lower.includes('smite') ? '1 Bonus Action' : lower.includes('counterspell') || lower === 'shield' || lower.includes('absorb elements') || lower.includes('hellish rebuke') || lower.includes('silvery barbs') ? '1 Reaction' : '1 Action');
       const isBonus = castingTime.toLowerCase().includes('bonus');
       const isRx = castingTime.toLowerCase().includes('reaction');
-      const isAtk = Boolean(rule?.isAttack || lower.includes('blast') || lower.includes('bolt') || lower.includes('ray') || lower.includes('orb') || lower.includes('spiritual weapon') || lower.includes('starry wisp') || lower.includes('crown of stars') || lower.includes('booming blade'));
-      const saveAbil = rule?.saveAbility;
+      const isAtk = typeof sheetSpell?.isAttack === 'boolean'
+        ? sheetSpell.isAttack
+        : Boolean(rule?.isAttack || lower.includes('blast') || lower.includes('bolt') || lower.includes('ray') || lower.includes('orb') || lower.includes('spiritual weapon') || lower.includes('starry wisp') || lower.includes('crown of stars') || lower.includes('booming blade'));
+      const saveAbil = sheetSpell?.saveAbility || rule?.saveAbility;
       const canUpcast = baseLvl >= 1 && baseLvl <= 8 && Boolean(rule?.higherLevels || baseFormula);
       const upcastOptions = canUpcast
         ? Array.from({ length: 9 - baseLvl + 1 }, (_, i) => {
@@ -1375,35 +1386,36 @@ const buildFallbackHudData = (token: Token, stats: any, customChars?: Character[
             };
           })
         : undefined;
-      const rangeNum = rule?.range
-        ? (rule.range.toLowerCase().includes('self') ? (rule.radiusFeet || 0) : rule.range.toLowerCase().includes('touch') ? 5 : (parseInt(rule.range.match(/\d+/)?.[0] || '60', 10) || 60))
+      const rawRangeStr = sheetSpell?.range || rule?.range;
+      const rangeNum = rawRangeStr
+        ? (rawRangeStr.toLowerCase().includes('self') ? (rule?.radiusFeet || 0) : rawRangeStr.toLowerCase().includes('touch') ? 5 : (parseInt(rawRangeStr.match(/\d+/)?.[0] || '60', 10) || 60))
         : (matchedAsset?.defaultSizeFt || (isHeal ? 30 : 60));
 
       const hudSpell: HudActionItem = {
         id: `char-spell-${idx}`,
-        name: rule?.name || spName,
+        name: sheetSpell?.name || rule?.name || spName,
         category: 'spells',
         type: isBonus ? 'bonus_action' : isRx ? 'reaction' : 'action',
         subCategory: 'spell',
-        sourceLabel: baseLvl === 0 ? 'Cantrip' : `Level ${baseLvl} ${rule?.school || 'Evocation'}`,
+        sourceLabel: baseLvl === 0 ? 'Cantrip' : `Level ${baseLvl} ${sheetSpell?.school || rule?.school || 'Evocation'}`,
         level: baseLvl,
         canUpcast,
         upcastOptions,
-        school: ((rule?.school || matchedAsset?.school || 'evocation').toLowerCase()) as any,
+        school: ((sheetSpell?.school || rule?.school || matchedAsset?.school || 'evocation').toLowerCase()) as any,
         castingTime,
-        duration: rule?.duration,
-        components: rule?.components,
+        duration: sheetSpell?.duration || rule?.duration,
+        components: sheetSpell?.components || rule?.components,
         atHigherLevels: rule?.higherLevels,
         hitBonus: isAtk ? `+${spellAttackBonus}` : undefined,
         saveDc: saveAbil ? spellSaveDc : undefined,
         saveAbility: saveAbil,
         damageFormula: baseFormula,
-        damageType: rule?.damageType || (isHeal ? 'healing' : undefined),
+        damageType: sheetSpell?.damageType || rule?.damageType || (isHeal ? 'healing' : undefined),
         isHeal,
         isAttack: isAtk,
         isSelfAction: Boolean(rule?.isSelfAction || (rangeNum === 0 && !isAtk && !saveAbil)),
         spellSlotRequired: baseLvl > 0 ? baseLvl : undefined,
-        description: rule?.description || `Cast ${spName}.`,
+        description: sheetSpell?.notes || rule?.description || `Cast ${spName}.`,
         rangeFt: rangeNum,
         jb2aAssetId: matchedAsset?.id || (isHeal ? 'cure_wounds' : lower.includes('eldritch') ? 'eldritch_blast' : 'fire_bolt'),
         iconUrl: matchedAsset?.thumb && !matchedAsset.thumb.endsWith('.webm') ? matchedAsset.thumb : undefined,
@@ -1661,11 +1673,11 @@ const buildFallbackHudData = (token: Token, stats: any, customChars?: Character[
     });
   }
 
-  // If character is G'aiah or a Druid, add Wild Shape to Bonus Actions and Special Features
+  // If character is G'aiah or a Circle of the Moon Druid, add Wild Shape (Circle of the Moon)
   if (
     lowerCharName.includes("g'aiah") ||
     lowerCharName.includes("gaiah") ||
-    (matchedChar?.classLevel && matchedChar.classLevel.toLowerCase().includes("druid"))
+    (matchedChar?.classLevel && matchedChar.classLevel.toLowerCase().includes("moon"))
   ) {
     const wildShapeAction: HudActionItem = {
       id: 'druid-wild-shape',

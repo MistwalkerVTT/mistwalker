@@ -492,6 +492,8 @@ export function parseForgeBeyondDocToCharacter(rawDoc: any, firestoreDocId?: str
       spells.push(spName);
     }
     if (typeof sp === 'object') {
+      const dmgDice = sp.damageDice || sp.damage || undefined;
+      const dmgType = sp.damageType ? String(sp.damageType).toLowerCase() : undefined;
       spellList.push({
         level: spLevel,
         name: spName,
@@ -500,7 +502,12 @@ export function parseForgeBeyondDocToCharacter(rawDoc: any, firestoreDocId?: str
         range: sp.range,
         components: sp.components,
         duration: sp.duration,
-        damage: sp.damage,
+        damage: dmgDice ? `${dmgDice}${dmgType ? ` ${dmgType}` : ''}` : undefined,
+        damageDice: dmgDice,
+        damageType: dmgType,
+        isAttack: typeof sp.isAttack === 'boolean' ? sp.isAttack : undefined,
+        saveAbility: sp.saveAbility ? String(sp.saveAbility).toUpperCase() : undefined,
+        alwaysPrepared: sp.alwaysPrepared === true,
         notes: sp.notes || sp.description,
         prepared: isPrepared
       });
