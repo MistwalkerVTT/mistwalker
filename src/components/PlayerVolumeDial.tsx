@@ -10,51 +10,25 @@ interface PlayerVolumeDialProps {
   compact?: boolean;
 }
 
-const DEFAULT_VOLUME = 0.85;
-const MIN_ANGLE = -135;
-const MAX_ANGLE = 135;
-const SWEEP_ANGLE = MAX_ANGLE - MIN_ANGLE; // 270 deg
+const DEFAULT_VOLUME = 0.5;
 
 function clamp01(val: number): number {
   return Math.max(0, Math.min(1, val));
 }
 
-function polarToCartesian(cx: number, cy: number, r: number, angleDeg: number) {
-  // 0 deg = 12 o'clock (top)
-  const rad = ((angleDeg - 90) * Math.PI) / 180;
-  return {
-    x: cx + r * Math.cos(rad),
-    y: cy + r * Math.sin(rad),
-  };
-}
-
-function describeArc(cx: number, cy: number, r: number, startAngle: number, endAngle: number): string {
-  const start = polarToCartesian(cx, cy, r, startAngle);
-  const end = polarToCartesian(cx, cy, r, endAngle);
-  const largeArcFlag = endAngle - startAngle <= 180 ? '0' : '1';
-  return `M ${start.x.toFixed(2)} ${start.y.toFixed(2)} A ${r} ${r} 0 ${largeArcFlag} 1 ${end.x.toFixed(2)} ${end.y.toFixed(2)}`;
-}
-
-const TICK_ANGLES = Array.from({ length: 9 }, (_, i) => MIN_ANGLE + (i / 8) * SWEEP_ANGLE);
-
-const RotaryKnob: React.FC<{
+const VolumeSliderBar: React.FC<{
   volume: number;
   isMuted: boolean;
   onChangeVolume: (next: number) => void;
   onToggleMute: () => void;
-  size?: number;
-}> = ({ volume, isMuted, onChangeVolume, onToggleMute, size = 48 }) => {
-  const knobRef = useRef<HTMLDivElement | null>(null);
-  const [isDragging, setIsDragging] = useState(false);
-  const dragStateRef = useRef<{ startY: number; startX: number; startVol: number } | null>(null);
-
+}> = ({ volume, isMuted, onChangeVolume, onToggleMute }) => {
+  const sliderWrapRef = useRef<HTMLDivElement | null>(null);
   const effectiveVol = isMuted ? 0 : clamp01(volume);
-  const currentAngle = MIN_ANGLE + effectiveVol * SWEEP_ANGLE;
   const pct = Math.round(effectiveVol * 100);
 
-  // Non-passive wheel listener so scrolling over the dial never zooms the battlemap
+  // Non-passive wheel listener so scrolling over the slider never zooms the battlemap
   useEffect(() => {
-    const el = knobRef.current;
+    const el = sliderWrapRef.current;
     if (!el) return;
     const handleWheel = (e: WheelEvent) => {
       e.preventDefault();
@@ -67,177 +41,56 @@ const RotaryKnob: React.FC<{
     return () => el.removeEventListener('wheel', handleWheel);
   }, [volume, isMuted, onChangeVolume]);
 
-  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    e.preventDefault();
-    e.stopPropagation();
-    e.currentTarget.setPointerCapture(e.pointerId);
-    dragStateRef.current = {
-      startY: e.clientY,
-      startX: e.clientX,
-      startVol: isMuted ? 0 : clamp01(volume),
-    };
-    setIsDragging(true);
-  };
-
-  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!dragStateRef.current) return;
-    e.preventDefault();
-    e.stopPropagation();
-    const dy = dragStateRef.current.startY - e.clientY;
-    const dx = e.clientX - dragStateRef.current.startX;
-    // Vertical drag is primary; slight horizontal drag also works naturally
-    const delta = (dy + dx * 0.35) / 110;
-    const next = clamp01(Math.round((dragStateRef.current.startVol + delta) * 100) / 100);
-    onChangeVolume(next);
-  };
-
-  const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!dragStateRef.current) return;
-    e.stopPropagation();
-    try {
-      e.currentTarget.releasePointerCapture(e.pointerId);
-    } catch {
-      // ignore if already released
-    }
-    dragStateRef.current = null;
-    setIsDragging(false);
-  };
-
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    const base = isMuted ? 0 : volume;
-    if (e.key === 'ArrowUp' || e.key === 'ArrowRight') {
-      e.preventDefault();
-      onChangeVolume(clamp01(Math.round((base + 0.05) * 100) / 100));
-    } else if (e.key === 'ArrowDown' || e.key === 'ArrowLeft') {
-      e.preventDefault();
-      onChangeVolume(clamp01(Math.round((base - 0.05) * 100) / 100));
-    } else if (e.key === 'Home') {
-      e.preventDefault();
-      onChangeVolume(0);
-    } else if (e.key === 'End') {
-      e.preventDefault();
-      onChangeVolume(1);
-    } else if (e.key === 'm' || e.key === 'M') {
-      e.preventDefault();
-      onToggleMute();
-    }
-  };
-
-  const trackPath = describeArc(32, 32, 24, MIN_ANGLE, MAX_ANGLE);
-  const valuePath =
-    effectiveVol > 0.005 ? describeArc(32, 32, 24, MIN_ANGLE, currentAngle) : '';
-
   return (
     <div
-      ref={knobRef}
-      role="slider"
-      tabIndex={0}
-      aria-label="Player master volume"
-      aria-valuemin={0}
-      aria-valuemax={100}
-      aria-valuenow={pct}
-      aria-valuetext={isMuted ? 'Muted' : `${pct}%`}
-      onPointerDown={handlePointerDown}
-      onPointerMove={handlePointerMove}
-      onPointerUp={handlePointerUp}
-      onPointerCancel={handlePointerUp}
+      ref={sliderWrapRef}
+      className="relative w-full flex items-center py-1 select-none"
+      onPointerDown={(e) => e.stopPropagation()}
       onDoubleClick={(e) => {
         e.stopPropagation();
         onChangeVolume(DEFAULT_VOLUME);
       }}
-      onKeyDown={handleKeyDown}
-      style={{ width: size, height: size }}
-      className={`relative select-none touch-none shrink-0 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70 ${
-        isDragging ? 'cursor-grabbing' : 'cursor-ns-resize'
-      }`}
-      title="Drag up/down or scroll to adjust volume • Double-click to reset (85%)"
+      onKeyDown={(e) => {
+        if (e.key === 'm' || e.key === 'M') {
+          e.preventDefault();
+          onToggleMute();
+        }
+      }}
+      title="Drag or scroll to adjust volume • Double-click to reset (50%)"
     >
-      <svg viewBox="0 0 64 64" className="w-full h-full overflow-visible">
-        <defs>
-          <radialGradient id="mw-dial-knob-grad" cx="38%" cy="32%" r="68%">
-            <stop offset="0%" stopColor="#3f3f46" />
-            <stop offset="65%" stopColor="#27272a" />
-            <stop offset="100%" stopColor="#18181b" />
-          </radialGradient>
-        </defs>
-
-        {/* Outer tick marks */}
-        {TICK_ANGLES.map((angle, idx) => {
-          const p1 = polarToCartesian(32, 32, 28.5, angle);
-          const p2 = polarToCartesian(32, 32, 30.8, angle);
-          const isLit = !isMuted && angle <= currentAngle + 0.5 && effectiveVol > 0.005;
-          return (
-            <line
-              key={idx}
-              x1={p1.x}
-              y1={p1.y}
-              x2={p2.x}
-              y2={p2.y}
-              stroke={isLit ? '#34d399' : '#3f3f46'}
-              strokeWidth={idx === 0 || idx === 4 || idx === 8 ? 1.5 : 1}
-              strokeLinecap="round"
-            />
-          );
-        })}
-
-        {/* Background arc track */}
-        <path
-          d={trackPath}
-          fill="none"
-          stroke="#27272a"
-          strokeWidth={4}
-          strokeLinecap="round"
+      <div className="relative w-full h-2 rounded-full bg-zinc-800 overflow-hidden pointer-events-none">
+        <div
+          className={`h-full rounded-full transition-[width] duration-75 ${
+            isMuted || effectiveVol <= 0.005 ? 'bg-zinc-600' : 'bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.55)]'
+          }`}
+          style={{ width: `${pct}%` }}
         />
-
-        {/* Active emerald arc */}
-        {valuePath && (
-          <path
-            d={valuePath}
-            fill="none"
-            stroke={isDragging ? '#34d399' : '#10b981'}
-            strokeWidth={4}
-            strokeLinecap="round"
-            style={{
-              filter: isDragging
-                ? 'drop-shadow(0 0 4px rgba(52, 211, 153, 0.75))'
-                : 'drop-shadow(0 0 2px rgba(16, 185, 129, 0.45))',
-            }}
-          />
-        )}
-
-        {/* Knob body */}
-        <circle
-          cx={32}
-          cy={32}
-          r={18}
-          fill="url(#mw-dial-knob-grad)"
-          stroke={isDragging ? '#34d399' : isMuted ? '#3f3f46' : '#52525b'}
-          strokeWidth={1.4}
-        />
-
-        {/* Subtle inner bevel */}
-        <circle
-          cx={32}
-          cy={32}
-          r={14.5}
-          fill="none"
-          stroke="rgba(255,255,255,0.06)"
-          strokeWidth={1}
-        />
-
-        {/* Rotating indicator needle */}
-        <g transform={`rotate(${currentAngle} 32 32)`}>
-          <line
-            x1={32}
-            y1={23}
-            x2={32}
-            y2={17.5}
-            stroke={isMuted || effectiveVol <= 0.005 ? '#71717a' : '#34d399'}
-            strokeWidth={2.5}
-            strokeLinecap="round"
-          />
-        </g>
-      </svg>
+      </div>
+      <input
+        type="range"
+        min={0}
+        max={100}
+        step={1}
+        value={pct}
+        aria-label="Player master volume"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={pct}
+        aria-valuetext={isMuted ? 'Muted' : `${pct}%`}
+        onChange={(e) => {
+          e.stopPropagation();
+          onChangeVolume(clamp01(Number(e.target.value) / 100));
+        }}
+        className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+      />
+      <div
+        className={`absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-3.5 h-3.5 rounded-full border shadow pointer-events-none transition-[left] duration-75 ${
+          isMuted || effectiveVol <= 0.005
+            ? 'bg-zinc-400 border-zinc-600'
+            : 'bg-white border-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.7)]'
+        }`}
+        style={{ left: `${pct}%` }}
+      />
     </div>
   );
 };
@@ -293,11 +146,6 @@ export const PlayerVolumeDial: React.FC<PlayerVolumeDialProps> = ({
   }, [compact, volume, isMuted, onChangeVolume]);
 
   if (compact) {
-    const miniArc =
-      effectiveVol > 0.005
-        ? describeArc(18, 18, 15, MIN_ANGLE, MIN_ANGLE + effectiveVol * SWEEP_ANGLE)
-        : '';
-
     return (
       <div ref={compactContainerRef} className="relative w-full">
         <button
@@ -307,7 +155,7 @@ export const PlayerVolumeDial: React.FC<PlayerVolumeDialProps> = ({
             e.stopPropagation();
             if (!popoverOpen && compactBtnRef.current) {
               const rect = compactBtnRef.current.getBoundingClientRect();
-              const popoverHeight = 160;
+              const popoverHeight = 112;
               const clampedTop = Math.max(
                 12,
                 Math.min(window.innerHeight - popoverHeight - 12, rect.bottom - popoverHeight)
@@ -316,32 +164,20 @@ export const PlayerVolumeDial: React.FC<PlayerVolumeDialProps> = ({
             }
             setPopoverOpen((prev) => !prev);
           }}
-          className={`relative w-full p-2 flex items-center justify-center rounded-xl transition-all cursor-pointer border ${
+          className={`relative w-full py-2 px-1.5 flex flex-col items-center justify-center gap-1 rounded-xl transition-all cursor-pointer border ${
             isMuted || effectiveVol <= 0.005
               ? 'bg-zinc-900/60 border-zinc-800 text-zinc-400 hover:text-zinc-200'
               : 'bg-emerald-950/30 border-emerald-800/40 text-emerald-400 hover:text-emerald-300'
           }`}
-          title={isMuted ? 'Volume: Muted (Click for dial, scroll to adjust)' : `Volume: ${pct}% (Click for dial, scroll to adjust)`}
+          title={isMuted ? 'Volume: Muted (Click for slider, scroll to adjust)' : `Volume: ${pct}% (Click for slider, scroll to adjust)`}
         >
-          <svg viewBox="0 0 36 36" className="w-7 h-7">
-            <path
-              d={describeArc(18, 18, 15, MIN_ANGLE, MAX_ANGLE)}
-              fill="none"
-              stroke="#27272a"
-              strokeWidth={2.5}
-              strokeLinecap="round"
+          <VolumeIcon className="w-4 h-4" />
+          <div className="w-6 h-1 rounded-full bg-zinc-800 overflow-hidden">
+            <div
+              className={`h-full rounded-full ${isMuted || effectiveVol <= 0.005 ? 'bg-zinc-600' : 'bg-emerald-400'}`}
+              style={{ width: `${pct}%` }}
             />
-            {miniArc && (
-              <path
-                d={miniArc}
-                fill="none"
-                stroke="#10b981"
-                strokeWidth={2.5}
-                strokeLinecap="round"
-              />
-            )}
-          </svg>
-          <VolumeIcon className="w-3.5 h-3.5 absolute" />
+          </div>
         </button>
 
         {popoverOpen && popoverCoords && typeof document !== 'undefined' && createPortal(
@@ -349,7 +185,7 @@ export const PlayerVolumeDial: React.FC<PlayerVolumeDialProps> = ({
             ref={popoverRef}
             onClick={(e) => e.stopPropagation()}
             style={{ left: popoverCoords.left, top: popoverCoords.top }}
-            className="fixed z-[120] bg-zinc-950/95 backdrop-blur-xl border border-zinc-700/80 rounded-2xl p-3 shadow-2xl flex flex-col items-center gap-2 min-w-[126px] animate-in fade-in duration-150"
+            className="fixed z-[120] bg-zinc-950/95 backdrop-blur-xl border border-zinc-700/80 rounded-2xl p-3 shadow-2xl flex flex-col gap-2.5 w-[190px] animate-in fade-in duration-150"
           >
             <div className="flex items-center justify-between w-full gap-2">
               <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-400 font-bold">
@@ -364,12 +200,11 @@ export const PlayerVolumeDial: React.FC<PlayerVolumeDialProps> = ({
               </span>
             </div>
 
-            <RotaryKnob
+            <VolumeSliderBar
               volume={volume}
               isMuted={isMuted}
               onChangeVolume={onChangeVolume}
               onToggleMute={onToggleMute}
-              size={60}
             />
 
             <button
@@ -397,51 +232,42 @@ export const PlayerVolumeDial: React.FC<PlayerVolumeDialProps> = ({
   return (
     <div
       onClick={(e) => e.stopPropagation()}
-      className={`w-full rounded-xl border p-2 transition-colors ${
+      className={`w-full rounded-xl border p-2.5 transition-colors flex flex-col gap-2 ${
         isMuted || effectiveVol <= 0.005
           ? 'bg-zinc-900/60 border-zinc-800'
           : 'bg-emerald-950/25 border-emerald-800/40'
       }`}
     >
-      <div className="flex items-center gap-2.5">
-        <RotaryKnob
-          volume={volume}
-          isMuted={isMuted}
-          onChangeVolume={onChangeVolume}
-          onToggleMute={onToggleMute}
-          size={48}
-        />
-
-        <div className="flex-1 min-w-0 flex flex-col gap-1">
-          <div className="flex items-center justify-between gap-1">
-            <span className="text-[11px] font-semibold text-zinc-200 truncate">Volume</span>
-            <span
-              className={`text-[11px] font-mono font-bold tabular-nums ${
-                isMuted || effectiveVol <= 0.005 ? 'text-zinc-500' : 'text-emerald-400'
-              }`}
-            >
-              {isMuted ? 'MUTED' : `${pct}%`}
-            </span>
-          </div>
-
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onToggleMute();
-            }}
-            className={`w-full flex items-center justify-center gap-1.5 py-1 px-2 rounded-lg text-[10px] font-medium border transition-colors cursor-pointer ${
-              isMuted
-                ? 'bg-zinc-900 border-zinc-700/80 text-zinc-400 hover:text-white'
-                : 'bg-emerald-950/50 border-emerald-800/50 text-emerald-300 hover:text-emerald-200 hover:bg-emerald-950/80'
-            }`}
-            title={isMuted ? 'Unmute all player audio' : 'Mute all player audio'}
-          >
-            <VolumeIcon className="w-3 h-3 shrink-0" />
-            <span>{isMuted ? 'Unmute Audio' : 'Mute Audio'}</span>
-          </button>
-        </div>
+      <div className="flex items-center justify-between gap-2">
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onToggleMute();
+          }}
+          className={`flex items-center gap-1.5 text-[11px] font-semibold cursor-pointer transition-colors ${
+            isMuted || effectiveVol <= 0.005 ? 'text-zinc-400 hover:text-white' : 'text-emerald-300 hover:text-emerald-200'
+          }`}
+          title={isMuted ? 'Unmute all player audio' : 'Mute all player audio'}
+        >
+          <VolumeIcon className="w-3.5 h-3.5 shrink-0" />
+          <span>{isMuted ? 'Muted' : 'Volume'}</span>
+        </button>
+        <span
+          className={`text-[11px] font-mono font-bold tabular-nums ${
+            isMuted || effectiveVol <= 0.005 ? 'text-zinc-500' : 'text-emerald-400'
+          }`}
+        >
+          {isMuted ? '0%' : `${pct}%`}
+        </span>
       </div>
+
+      <VolumeSliderBar
+        volume={volume}
+        isMuted={isMuted}
+        onChangeVolume={onChangeVolume}
+        onToggleMute={onToggleMute}
+      />
     </div>
   );
 };

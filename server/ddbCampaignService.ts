@@ -101,7 +101,10 @@ function computeDdbCharacterSheet(c: any): {
   tempHp: number;
   damage: number;
   ac: number;
+  walkSpeed: number;
   totalLevel: number;
+  senses?: string;
+  visionRadius?: number;
 } {
   const stats = { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 };
   const keys = ['str', 'dex', 'con', 'int', 'wis', 'cha'] as const;
@@ -195,20 +198,18 @@ function computeDdbCharacterSheet(c: any): {
   const currentHp = Math.max(0, maxHp - damage);
   const tempHp = c.temporaryHitPoints || 0;
 
-  // Armor Class calculation
+  // Armor Class calculation (5e / 2024 D&D Beyond rules)
   const dexMod = Math.floor((stats.dex - 10) / 2);
   const wisMod = Math.floor((stats.wis - 10) / 2);
   const conMod = conModifier;
-
-  let baseAc = 10 + dexMod;
-  const isMonk = Array.isArray(c.classes) && c.classes.some((cl: any) => cl.definition?.name === 'Monk');
-  const isBarbarian = Array.isArray(c.classes) && c.classes.some((cl: any) => cl.definition?.name === 'Barbarian');
-  
-  if (isMonk) {
-    baseAc = 10 + dexMod + wisMod;
-  } else if (isBarbarian) {
-    baseAc = 10 + dexMod + conMod;
-  }
+  const statIdToMod: Record<number, number> = {
+    1: Math.floor((stats.str - 10) / 2),
+    2: dexMod,
+    3: conMod,
+    4: Math.floor((stats.int - 10) / 2),
+    5: wisMod,
+    6: Math.floor((stats.cha - 10) / 2)
+  };
 
   let armorAc: number | null = null;
   let shieldAc = 0;
@@ -225,20 +226,85 @@ function computeDdbCharacterSheet(c: any): {
       if (typeId === 4 || def.type === 'Shield') {
         shieldAc += rawItemAc || 2;
       } else if (typeId === 3 || def.type === 'Heavy Armor') {
-        armorAc = rawItemAc;
+        armorAc = Math.max(armorAc ?? 0, rawItemAc);
       } else if (typeId === 2 || def.type === 'Medium Armor') {
-        armorAc = rawItemAc + Math.min(2, dexMod);
+        armorAc = Math.max(armorAc ?? 0, rawItemAc + Math.min(2, dexMod));
       } else if (typeId === 1 || def.type === 'Light Armor') {
-        armorAc = rawItemAc + dexMod;
+        armorAc = Math.max(armorAc ?? 0, rawItemAc + dexMod);
       }
     }
   }
 
-  // AC bonuses from modifiers (magical rings, cloaks, features)
+  // Evaluate all legal unarmored base AC formulas and take the highest (5e/2024 RAW)
+  const unarmoredCandidates: number[] = [10 + dexMod];
+  const isMonk = Array.isArray(c.classes) && c.classes.some((cl: any) => cl.definition?.name === 'Monk');
+  const isBarbarian = Array.isArray(c.classes) && c.classes.some((cl: any) => cl.definition?.name === 'Barbarian');
+
+  // Monk Unarmored Defense: 10 + DEX + WIS (only when not wearing armor and not using a shield)
+  if (isMonk && shieldAc === 0) {
+    unarmoredCandidates.push(10 + dexMod + wisMod);
+  }
+  // Barbarian Unarmored Defense: 10 + DEX + CON (allowed with shield)
+  if (isBarbarian) {
+    unarmoredCandidates.push(10 + dexMod + conMod);
+  }
+
+  // Check D&D Beyond `set` modifiers for Natural Armor / Chameleon Carapace / Draconic Resilience / Tortle
+  const hasMaxDexZero = allModifiers.some(
+    (m) => m.type === 'set' && m.subType === 'ac-max-dex-modifier' && (m.fixedValue === 0 || m.value === 0)
+  );
+  for (const m of allModifiers) {
+    if (m.type === 'set' && m.subType === 'minimum-base-armor') {
+      const baseVal = m.fixedValue ?? m.value ?? 10;
+      if (typeof baseVal === 'number' && baseVal > 0) {
+        unarmoredCandidates.push(hasMaxDexZero ? baseVal : baseVal + dexMod);
+      }
+    } else if (m.type === 'set' && m.subType === 'unarmored-armor-class') {
+      if (m.statId && statIdToMod[m.statId] !== undefined) {
+        if (!(m.statId === 5 && shieldAc > 0)) {
+          unarmoredCandidates.push(10 + dexMod + statIdToMod[m.statId]);
+        }
+      } else {
+        const val = m.fixedValue ?? m.value ?? 0;
+        if (typeof val === 'number' && val > 0) {
+          const candidate = val >= 10
+            ? (hasMaxDexZero ? val : val + dexMod)
+            : 10 + val + dexMod;
+          unarmoredCandidates.push(candidate);
+        }
+      }
+    }
+  }
+
+  // Also detect Thri-kreen Chameleon Carapace / Lizardfolk / Autognome by race name as a safety net (13 + DEX when unarmored)
+  const raceLower = String(c.race?.fullName || c.race?.baseName || '').toLowerCase();
+  if (raceLower.includes('thri-kreen') || raceLower.includes('lizardfolk') || raceLower.includes('autognome')) {
+    unarmoredCandidates.push(13 + dexMod);
+  }
+
+  const baseAc = Math.max(...unarmoredCandidates);
+
+  // AC bonuses from modifiers (rings, cloaks, +1/+2 armor/shield, Defense fighting style, Bracers of Defense)
   let acBonuses = 0;
   for (const m of allModifiers) {
-    if (m.type === 'bonus' && (m.subType === 'armor-class' || m.subType === 'unarmored-armor-class')) {
-      acBonuses += (m.fixedValue ?? m.value ?? 0);
+    if (m.type !== 'bonus') continue;
+    const bonusVal = m.fixedValue ?? m.value ?? 0;
+    if (m.subType === 'armor-class') {
+      acBonuses += bonusVal;
+    } else if (m.subType === 'armored-armor-class') {
+      // e.g. Fighter / Paladin Defense Fighting Style (+1 AC while wearing armor)
+      if (armorAc !== null) {
+        acBonuses += bonusVal;
+      }
+    } else if (m.subType === 'unarmored-armor-class') {
+      // Only applies when unarmored, and NEVER double-count Monk WIS or Barbarian CON stat-based unarmored defense
+      if (armorAc === null) {
+        const isMonkStatDup = isMonk && m.statId === 5;
+        const isBarbStatDup = isBarbarian && m.statId === 3;
+        if (!isMonkStatDup && !isBarbStatDup && typeof bonusVal === 'number') {
+          acBonuses += bonusVal;
+        }
+      }
     }
   }
 
@@ -266,6 +332,27 @@ function computeDdbCharacterSheet(c: any): {
     finalAc = c.overrideArmorClass;
   } else if (typeof c.armorClass === 'number' && c.armorClass > 0) {
     finalAc = c.armorClass;
+  }
+
+  // Walking Speed calculation (race base speed + Unarmored Movement / Fast Movement / Speedy bonuses)
+  let walkSpeed = c.race?.weightSpeeds?.normal?.walk || c.speed?.walk || 30;
+  for (const m of allModifiers) {
+    if (m.type === 'bonus' && (m.subType === 'speed' || m.subType === 'innate-speed-walking')) {
+      walkSpeed += (m.fixedValue ?? m.value ?? 0);
+    } else if (m.type === 'bonus' && m.subType === 'unarmored-movement' && armorAc === null && shieldAc === 0) {
+      walkSpeed += (m.fixedValue ?? m.value ?? 0);
+    } else if (m.type === 'set' && m.subType === 'innate-speed-walking') {
+      const val = m.fixedValue ?? m.value ?? 0;
+      if (val > walkSpeed) walkSpeed = val;
+    }
+  }
+  if (isMonk && armorAc === null && shieldAc === 0) {
+    const monkLevel = (c.classes || []).find((cl: any) => cl.definition?.name === 'Monk')?.level || 0;
+    const hasUnarmoredSpeedMod = allModifiers.some((m) => m.type === 'bonus' && m.subType === 'unarmored-movement' && (m.fixedValue || m.value));
+    if (monkLevel >= 2 && !hasUnarmoredSpeedMod) {
+      const monkSpeedBonus = monkLevel >= 18 ? 30 : monkLevel >= 14 ? 25 : monkLevel >= 10 ? 20 : monkLevel >= 6 ? 15 : 10;
+      walkSpeed += monkSpeedBonus;
+    }
   }
 
   // Senses & Vision Distance (Darkvision, Blindsight, Truesight, Tremorsense, Devil's Sight)
@@ -318,6 +405,7 @@ function computeDdbCharacterSheet(c: any): {
     tempHp,
     damage,
     ac: Math.max(1, finalAc),
+    walkSpeed,
     totalLevel,
     senses,
     visionRadius
@@ -408,7 +496,7 @@ export async function fetchDdbCharacterData(charId: string): Promise<Partial<Ddb
       : `Level ${computed.totalLevel}`;
 
     // Speed
-    const walkSpeed = c.speed?.walk || 30;
+    const walkSpeed = computed.walkSpeed || c.race?.weightSpeeds?.normal?.walk || c.speed?.walk || 30;
 
     return {
       id: charId,
@@ -948,7 +1036,7 @@ export function normalizeDdbCharacterToHud(c: any, charId: string): any {
     ? c.classes.map((cl: any) => `${cl.definition?.name || 'Class'} ${cl.level || 1}`).join(' / ')
     : `Level ${computed.totalLevel}`;
 
-  const walkSpeed = c.speed?.walk || 30;
+  const walkSpeed = computed.walkSpeed || c.race?.weightSpeeds?.normal?.walk || c.speed?.walk || 30;
 
   // Ability Modifiers
   const mods = {
