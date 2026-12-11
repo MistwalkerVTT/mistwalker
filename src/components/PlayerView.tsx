@@ -4570,24 +4570,30 @@ export default function PlayerView() {
     }
   }, [claimedToken?.name, selectedDicePreset]);
 
-  // Door interaction in dynamic lighting layer
+  // Door interaction in dynamic lighting layer (unlocked normal doors only; locked & secret doors are DM-only)
   const handleToggleDoor = useCallback((doorId: string) => {
+    const target = walls.find(w => w.id === doorId);
+    if (!target) return;
+    const wType = target.wallType || (target as any).type;
+    if (wType !== 'door') return; // Secret doors and non-door walls cannot be toggled by players
+    if (target.doorState === 'locked') {
+      toast.warning('🔒 This door is locked.');
+      return;
+    }
+    const nextState: 'open' | 'closed' = target.doorState === 'open' ? 'closed' : 'open';
     setWalls(prev => {
-      const next = prev.map(w => {
-        if (w.id === doorId && w.wallType === 'door') {
-          return {
-            ...w,
-            doorState: (w.doorState === 'open' ? 'closed' : 'open') as any
-          };
-        }
-        return w;
-      });
+      const next = prev.map(w =>
+        w.id === doorId
+          ? { ...w, doorState: nextState as any }
+          : w
+      );
       if (socketRef.current?.connected) {
         socketRef.current.emit('SYNC_STATE', { walls: next });
       }
       return next;
     });
-  }, []);
+    toast.info(nextState === 'open' ? '🚪 Door opened' : '🚪 Door closed');
+  }, [walls]);
 
   const setTokensFor3D = useCallback<React.Dispatch<React.SetStateAction<any[]>>>((updater) => {
     setTokens(prev => {

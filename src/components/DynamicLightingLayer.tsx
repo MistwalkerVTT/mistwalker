@@ -851,7 +851,10 @@ export const DynamicLightingLayer: React.FC<DynamicLightingLayerProps> = React.m
 
   const visibleWallsForLayer = useMemo(() => {
     const base = (campaignMode === 'run' && (isPlayerView || visionConfig.dmPreviewMode))
-      ? walls.filter(w => w.wallType === 'door' || w.wallType === 'secret_door')
+      ? walls.filter(w => {
+          const wt = w.wallType || (w as any).type;
+          return wt === 'door' || wt === 'secret_door';
+        })
       : walls;
     // Render the selected wall last in Creator Mode so its delete/split/endpoint handles sit above adjacent walls
     if (campaignMode === 'creator' && selectedWallId) {
@@ -864,12 +867,13 @@ export const DynamicLightingLayer: React.FC<DynamicLightingLayerProps> = React.m
   }, [walls, campaignMode, isPlayerView, visionConfig.dmPreviewMode, selectedWallId]);
 
   const wallsInteractiveLayer = (
-    <Layer id="walls-interactive-layer" listening={campaignMode === 'creator'}>
+    <Layer id="walls-interactive-layer" listening={true}>
       {visibleWallsForLayer.map((wall) => {
         const isSelected = wall.id === selectedWallId && campaignMode === 'creator';
-        const isDoor = wall.wallType === 'door';
-        const isSecretDoor = wall.wallType === 'secret_door';
-        const isWindow = wall.wallType === 'window';
+        const resolvedWallType = wall.wallType || (wall as any).type;
+        const isDoor = resolvedWallType === 'door';
+        const isSecretDoor = resolvedWallType === 'secret_door';
+        const isWindow = resolvedWallType === 'window';
         const isDoorOpen = wall.doorState === 'open';
         const isDoorLocked = wall.doorState === 'locked';
 
@@ -962,7 +966,7 @@ export const DynamicLightingLayer: React.FC<DynamicLightingLayerProps> = React.m
                   strokeWidth={(isRunMode ? 28 : 22) / stageScale}
                   onMouseEnter={(e) => {
                     const container = e.target.getStage()?.container();
-                    if (container) container.style.cursor = 'pointer';
+                    if (container) container.style.cursor = (isPlayer && isDoorLocked) ? 'not-allowed' : 'pointer';
                     if (tool === 'erase_wall') setHoveredWallId(wall.id);
                   }}
                   onMouseLeave={(e) => {
@@ -1003,7 +1007,7 @@ export const DynamicLightingLayer: React.FC<DynamicLightingLayerProps> = React.m
                   strokeWidth={(isRunMode ? 28 : 22) / stageScale}
                   onMouseEnter={(e) => {
                     const container = e.target.getStage()?.container();
-                    if (container) container.style.cursor = 'pointer';
+                    if (container) container.style.cursor = (isPlayer && isDoorLocked) ? 'not-allowed' : 'pointer';
                     if (tool === 'erase_wall') setHoveredWallId(wall.id);
                   }}
                   onMouseLeave={(e) => {
@@ -1142,7 +1146,7 @@ export const DynamicLightingLayer: React.FC<DynamicLightingLayerProps> = React.m
                   y={midY}
                   onMouseEnter={(e) => {
                     const container = e.target.getStage()?.container();
-                    if (container) container.style.cursor = 'pointer';
+                    if (container) container.style.cursor = (isPlayer && isDoorLocked) ? 'not-allowed' : 'pointer';
                   }}
                   onMouseLeave={(e) => {
                     const container = e.target.getStage()?.container();
