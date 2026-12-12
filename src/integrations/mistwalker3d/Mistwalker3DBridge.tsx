@@ -282,6 +282,7 @@ export interface Mistwalker3DViewportBridgeProps {
   exploredPolygons?: number[][];
   onExploredPolygonsChange?: React.Dispatch<React.SetStateAction<number[][]>>;
   onFallbackTo2D?: () => void;
+  onRequestCreatorMode?: () => void;
 }
 
 /**
@@ -294,6 +295,7 @@ export const Mistwalker3DViewportHost: React.FC<Mistwalker3DViewportBridgeProps>
   setScene3d,
   onMoveToken,
   onFallbackTo2D,
+  onRequestCreatorMode,
   isDm,
   ...rest
 }) => {
@@ -383,6 +385,7 @@ export const Mistwalker3DViewportHost: React.FC<Mistwalker3DViewportBridgeProps>
             onToggleDoor={handleToggleDoor}
             onWallsChange={isDm ? setWalls : undefined}
             onScene3DChange={setScene3d}
+            onRequestCreatorMode={isDm ? onRequestCreatorMode : undefined}
           />
         </Suspense>
       </Viewport3DErrorBoundary>

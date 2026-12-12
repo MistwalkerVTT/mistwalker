@@ -11235,6 +11235,7 @@ export default function App() {
               <div className="absolute inset-0 z-[25] bg-zinc-950 flex">
                 <Mistwalker3DViewportHost
                   onFallbackTo2D={() => handleRenderModeChange('2d')}
+                  onRequestCreatorMode={() => handleModeChange('creator')}
                   sceneId={activeSceneInfo?.sceneId || 'dm_scene'}
                   sceneTitle={activeSceneInfo?.sceneTitle || 'MistWalker 3D'}
                   mapUrl={imageFile || (activeSceneInfo as any)?.mapUrl || undefined}
