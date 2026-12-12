@@ -33,7 +33,7 @@ import {
   Loader2
 } from 'lucide-react';
 import { Stage, Layer, Image as KonvaImage, Rect, Circle, Line, Text, Group, Wedge } from 'react-konva';
-import { getInitialRenderMode, isMistwalker3DEnabled, Mistwalker3DModeToggle, Mistwalker3DViewportHost, persistRenderMode } from './integrations/mistwalker3d/Mistwalker3DBridge';
+import { getInitialCampaignMode, getInitialRenderMode, isMistwalker3DEnabled, Mistwalker3DModeToggle, Mistwalker3DViewportHost, persistCampaignMode, persistRenderMode } from './integrations/mistwalker3d/Mistwalker3DBridge';
 import { findTokenSpawnPositionInPolygon } from './utils/polygonSpawn';
 import Konva from 'konva';
 
@@ -676,7 +676,7 @@ export default function App() {
   }, []);
 
   // Dynamic Lighting & Walls State
-  const [campaignMode, setCampaignMode] = useState<CampaignMode>('run');
+  const [campaignMode, setCampaignMode] = useState<CampaignMode>(() => getInitialCampaignMode());
   const [walls, setWalls] = useState<WallSegment[]>([]);
   const [selectedWallId, setSelectedWallId] = useState<string | null>(null);
   const handleSelectWall = useCallback((id: string | null) => {
@@ -9592,6 +9592,7 @@ export default function App() {
   }, [activeMapId]);
 
   const handleModeChange = useCallback((newMode: CampaignMode) => {
+    persistCampaignMode(newMode);
     setCampaignMode(newMode);
     if (newMode === 'creator') {
       setTool(curr => (curr === 'select' || curr === 'hand' ? 'wall' : curr));
@@ -11221,6 +11222,8 @@ export default function App() {
               <Mistwalker3DModeToggle
                 renderMode={renderMode}
                 onRenderModeChange={handleRenderModeChange}
+                campaignMode={campaignMode}
+                onCampaignModeChange={handleModeChange}
                 compact
                 className={`fixed top-3 z-[60] transition-all ${
                   isRoomDrawerOpen ? 'right-[25.5rem]' : 'right-3'

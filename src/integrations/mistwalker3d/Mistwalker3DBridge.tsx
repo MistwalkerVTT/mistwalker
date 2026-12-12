@@ -1,5 +1,5 @@
 import React, { Suspense, useCallback, useMemo, useState } from 'react';
-import { AlertTriangle, Box, RotateCcw } from 'lucide-react';
+import { AlertTriangle, Box, Hammer, Play, RotateCcw } from 'lucide-react';
 import type {
   AnimatedFeature,
   CampaignMode,
@@ -158,6 +158,7 @@ export const isMistwalker3DEnabled: boolean =
   typeof __MISTWALKER_3D_ENABLED__ !== 'undefined' && Boolean(__MISTWALKER_3D_ENABLED__);
 
 const RENDER_MODE_STORAGE_PREFIX = 'mw_render_mode_';
+const DM_3D_SUBMODE_STORAGE_KEY = 'mw_3d_dm_submode';
 
 /**
  * Restores the user's last explicitly selected viewport mode ('2d' | '3d') for DM or Player view.
@@ -184,6 +185,32 @@ export function persistRenderMode(role: 'dm' | 'player', mode: '2d' | '3d'): voi
     window.localStorage.setItem(`${RENDER_MODE_STORAGE_PREFIX}${role}`, mode);
   } catch {
     // Ignore storage quota/access errors
+  }
+}
+
+/**
+ * Restores the DM's last selected 3D submode ('run' = Play, 'creator' = Create).
+ */
+export function getInitialCampaignMode(): CampaignMode {
+  if (!isMistwalker3DEnabled || typeof window === 'undefined') return 'run';
+  try {
+    const saved = window.localStorage.getItem(DM_3D_SUBMODE_STORAGE_KEY);
+    if (saved === 'creator' || saved === 'run') return saved;
+  } catch {
+    // ignore storage errors
+  }
+  return 'run';
+}
+
+/**
+ * Persists the DM's Play / Create mode choice so refreshes restore the last selected submode.
+ */
+export function persistCampaignMode(mode: CampaignMode): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(DM_3D_SUBMODE_STORAGE_KEY, mode);
+  } catch {
+    // ignore storage errors
   }
 }
 
@@ -388,45 +415,92 @@ export const Mistwalker3DSandboxHost: React.FC = () => {
 };
 
 /**
- * Compact 2D / 3D switcher pill. Renders nothing when 3D add-on is disabled.
+ * Compact 2D / 3D switcher pill + optional DM 3D Play / Create toggle.
+ * Renders nothing when 3D add-on is disabled.
  */
 export const Mistwalker3DModeToggle: React.FC<{
   renderMode: '2d' | '3d';
   onRenderModeChange: (mode: '2d' | '3d') => void;
+  campaignMode?: CampaignMode;
+  onCampaignModeChange?: (mode: CampaignMode) => void;
   compact?: boolean;
   className?: string;
-}> = ({ renderMode, onRenderModeChange, compact = false, className = '' }) => {
+}> = ({
+  renderMode,
+  onRenderModeChange,
+  campaignMode,
+  onCampaignModeChange,
+  compact = false,
+  className = '',
+}) => {
   if (!isMistwalker3DEnabled) return null;
 
+  const show3DSubmode = renderMode === '3d' && Boolean(onCampaignModeChange);
+
   return (
-    <div
-      className={`flex items-center p-0.5 rounded-xl bg-zinc-900/90 border border-zinc-700/80 backdrop-blur shadow-xl ${className}`}
-    >
-      <button
-        type="button"
-        onClick={() => onRenderModeChange('2d')}
-        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all ${
-          renderMode === '2d'
-            ? 'bg-sky-600 text-white shadow'
-            : 'text-zinc-400 hover:text-zinc-200'
-        }`}
-      >
-        2D
-      </button>
-      <button
-        type="button"
-        id="btn-viewport-3d"
-        onClick={() => onRenderModeChange('3d')}
-        title="MistWalker 3D Add-On Viewport"
-        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 transition-all ${
-          renderMode === '3d'
-            ? 'bg-purple-600 text-white shadow'
-            : 'text-zinc-400 hover:text-zinc-200'
-        }`}
-      >
-        <Box className="w-3 h-3" />
-        <span>{compact ? '3D' : '3D Tabletop'}</span>
-      </button>
+    <div className={`flex items-center gap-1.5 ${className}`}>
+      {show3DSubmode && (
+        <div
+          className="flex items-center p-0.5 rounded-xl bg-zinc-900/90 border border-zinc-700/80 backdrop-blur shadow-xl"
+          title="Switch between 3D Play Mode (live session + 2D HUD) and 3D Create Mode (full 3D world builder)"
+        >
+          <button
+            type="button"
+            id="btn-3d-mode-play"
+            onClick={() => onCampaignModeChange?.('run')}
+            className={`px-2.5 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 transition-all ${
+              campaignMode !== 'creator'
+                ? 'bg-emerald-600 text-white shadow'
+                : 'text-zinc-400 hover:text-zinc-200'
+            }`}
+          >
+            <Play className="w-3 h-3" />
+            <span>Play</span>
+          </button>
+          <button
+            type="button"
+            id="btn-3d-mode-create"
+            onClick={() => onCampaignModeChange?.('creator')}
+            className={`px-2.5 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 transition-all ${
+              campaignMode === 'creator'
+                ? 'bg-amber-600 text-white shadow'
+                : 'text-zinc-400 hover:text-zinc-200'
+            }`}
+          >
+            <Hammer className="w-3 h-3" />
+            <span>Create</span>
+          </button>
+        </div>
+      )}
+
+      <div className="flex items-center p-0.5 rounded-xl bg-zinc-900/90 border border-zinc-700/80 backdrop-blur shadow-xl">
+        <button
+          type="button"
+          id="btn-viewport-2d"
+          onClick={() => onRenderModeChange('2d')}
+          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all ${
+            renderMode === '2d'
+              ? 'bg-sky-600 text-white shadow'
+              : 'text-zinc-400 hover:text-zinc-200'
+          }`}
+        >
+          2D
+        </button>
+        <button
+          type="button"
+          id="btn-viewport-3d"
+          onClick={() => onRenderModeChange('3d')}
+          title="MistWalker 3D Add-On Viewport"
+          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 transition-all ${
+            renderMode === '3d'
+              ? 'bg-purple-600 text-white shadow'
+              : 'text-zinc-400 hover:text-zinc-200'
+          }`}
+        >
+          <Box className="w-3 h-3" />
+          <span>{compact ? '3D' : '3D Tabletop'}</span>
+        </button>
+      </div>
     </div>
   );
 };
