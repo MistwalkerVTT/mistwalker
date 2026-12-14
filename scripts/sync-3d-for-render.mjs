@@ -29,7 +29,7 @@ function copyDirClean(src, dst) {
 
   const walk = (s, d) => {
     for (const entry of fs.readdirSync(s, { withFileTypes: true })) {
-      if (entry.name === '__tests__' || entry.name === 'jb2aSpellBridge3D.ts') continue;
+      if (entry.name === '__tests__') continue;
       const sp = path.join(s, entry.name);
       const dp = path.join(d, entry.name);
       if (entry.isDirectory()) {
