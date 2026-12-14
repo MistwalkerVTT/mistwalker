@@ -1282,7 +1282,7 @@ export const HandoutSpotlightModal: React.FC<{
       onClick={onClose}
     >
       <div
-        className={`relative w-full max-w-3xl max-h-[90vh] flex flex-col rounded-3xl overflow-hidden shadow-[0_25px_80px_rgba(0,0,0,0.95)] border-2 transition-all ${
+        className={`relative w-full max-w-3xl max-h-[90dvh] flex flex-col rounded-3xl overflow-hidden shadow-[0_25px_80px_rgba(0,0,0,0.95)] border-2 transition-all ${
           isParchment
             ? 'bg-gradient-to-b from-[#f6ead4] via-[#eddab8] to-[#dec396] text-stone-900 border-amber-700/80'
             : isStone
@@ -1861,7 +1861,7 @@ export const HandoutsJournalModal: React.FC<{
       onClick={onClose}
     >
       <div
-        className="w-full max-w-5xl h-[86vh] bg-zinc-950/95 border border-amber-500/40 rounded-3xl shadow-[0_25px_70px_rgba(0,0,0,0.9)] flex flex-col overflow-hidden"
+        className="w-full max-w-5xl h-[88dvh] bg-zinc-950/95 border border-amber-500/40 rounded-3xl shadow-[0_25px_70px_rgba(0,0,0,0.9)] flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Modal Header */}

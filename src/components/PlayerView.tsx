@@ -9853,7 +9853,7 @@ export default function PlayerView() {
       {/* JB2A Effects Drawer Slide-Out Modal / Panel */}
       {showEffectsDrawer && (
         <div 
-          className="fixed top-3 left-20 sm:left-64 bottom-3 z-50 w-96 max-w-[calc(100vw-90px)] bg-zinc-950/95 backdrop-blur-2xl border border-zinc-800 rounded-2xl shadow-2xl overflow-hidden flex flex-col animate-in fade-in slide-in-from-left duration-200"
+          className="fixed inset-x-3 top-3 bottom-24 md:inset-x-auto md:top-3 md:left-20 lg:left-64 md:bottom-3 z-50 md:w-96 md:max-w-[calc(100vw-90px)] bg-zinc-950/95 backdrop-blur-2xl border border-zinc-800 rounded-2xl shadow-2xl overflow-hidden flex flex-col animate-in fade-in slide-in-from-left duration-200"
         >
           <div className="p-3 border-b border-zinc-800 flex items-center justify-between bg-zinc-900/50">
             <div className="flex items-center gap-2">
@@ -10257,7 +10257,7 @@ export default function PlayerView() {
           compact
           className={`fixed top-3 z-[60] pointer-events-auto transition-all ${
             !isUiMinimized && combatState.showCombatTracker && combatState.combatants.length > 0
-              ? 'right-[15.5rem]'
+              ? 'right-3 md:right-[15.5rem]'
               : 'right-3'
           }`}
         />
@@ -11744,7 +11744,7 @@ export default function PlayerView() {
       {/* Mobile & Desktop Floating Canvas Quick Controls            */}
       {/* ========================================================= */}
       {!isUiMinimized && (
-        <div className="fixed bottom-20 right-3 sm:bottom-28 sm:right-4 z-40 flex flex-col gap-2 pointer-events-auto select-none pb-[env(safe-area-inset-bottom)]">
+        <div className="fixed bottom-24 right-2.5 sm:bottom-28 sm:right-4 z-40 flex flex-col gap-2 pointer-events-auto select-none pb-[env(safe-area-inset-bottom)]">
           {/* Recenter on Claimed Hero */}
           <button
             type="button"
@@ -11810,8 +11810,8 @@ export default function PlayerView() {
       {Boolean((claimedToken as any)?.polymorphOriginal) && !isUiMinimized && (() => {
         const orig = (claimedToken as any).polymorphOriginal as PolymorphOriginalSnapshot;
         return (
-          <div className="fixed bottom-28 left-1/2 -translate-x-1/2 z-[230] flex items-center gap-2.5 px-4 py-2 rounded-full bg-fuchsia-950/95 border border-fuchsia-400/60 shadow-2xl backdrop-blur-md">
-            <span className="text-xs font-bold text-fuchsia-100">
+          <div className="fixed bottom-24 sm:bottom-28 left-1/2 -translate-x-1/2 z-[230] max-w-[calc(100vw-1.5rem)] flex items-center gap-2 px-3 sm:px-4 py-2 rounded-full bg-fuchsia-950/95 border border-fuchsia-400/60 shadow-2xl backdrop-blur-md">
+            <span className="text-[11px] sm:text-xs font-bold text-fuchsia-100 truncate">
               ✨ Polymorphed: <span className="text-white">{orig.polymorphFormName}</span> ({claimedToken?.currentHp ?? claimedToken?.hp}/{claimedToken?.maxHp} HP)
             </span>
             <button
