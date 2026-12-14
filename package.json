@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "tsx watch server.ts",
     "dev:3d": "node -e \"process.env.VITE_ENABLE_3D='true'; require('child_process').spawn('npx', ['tsx', 'watch', 'server.ts'], { stdio: 'inherit', shell: true });\"",
-    "build": "vite build && esbuild server.ts --bundle --platform=node --format=cjs --packages=external --sourcemap --outfile=dist-server/server.cjs",
+    "build": "vite build && esbuild server.ts --bundle --platform=node --format=cjs --packages=external --sourcemap --outfile=dist-server/server.cjs && node scripts/build-server-3d.mjs",
     "start": "node dist-server/server.cjs",
     "preview": "vite preview",
     "clean": "rm -rf dist dist-server",

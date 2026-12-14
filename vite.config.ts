@@ -7,7 +7,11 @@ import {defineConfig, loadEnv} from 'vite';
 export default defineConfig(({mode}) => {
   const env = loadEnv(mode, '.', '');
   const enable3DFlag = env.VITE_ENABLE_3D === 'true' || process.env.VITE_ENABLE_3D === 'true';
-  const addon3DDir = path.resolve(__dirname, '../Mistwalker 3D');
+  const sibling3DDir = path.resolve(__dirname, '../Mistwalker 3D');
+  const bundled3DDir = path.resolve(__dirname, 'packages/mistwalker-3d');
+  const addon3DDir = fs.existsSync(path.join(sibling3DDir, 'src/index.ts'))
+    ? sibling3DDir
+    : bundled3DDir;
   const addon3DEntry = path.join(addon3DDir, 'src/index.ts');
   const addon3DCampaignsEntry = path.join(addon3DDir, 'src/campaigns.ts');
   const use3DAddon = enable3DFlag && fs.existsSync(addon3DEntry);

@@ -40,8 +40,15 @@ export function getOptimizedBattlemapUrl(
 
   const mode = options.performanceMode || 'balanced';
 
-  // Campaign 3D maps: serve high-res cached WebP (up to 8192px in ultra / exact mode, 4096px in balanced)
+  // Campaign 3D maps: if R2/CDN asset base URL is configured (e.g. Render),
+  // serve directly from edge CDN so Node never OOMs resizing 6K textures or 404s.
   if (isCampaign3dMap) {
+    const r2Base = (
+      (typeof import.meta !== 'undefined' && (import.meta as any).env?.VITE_3D_ASSET_BASE_URL) || ''
+    ).replace(/\/+$/, '');
+    if (r2Base) {
+      return `${r2Base}${trimmed}`;
+    }
     const maxDim = options.preserveExactDimensions
       ? 8192
       : mode === 'performance'

@@ -1270,21 +1270,31 @@ async function startServer() {
     }));
   }
 
-  // Optional local @mistwalker/3d AI tile generator routes (active when VITE_ENABLE_3D=true locally)
+  // Optional @mistwalker/3d AI tile & Wall Forge routes (active when VITE_ENABLE_3D=true locally or on Render)
   if (process.env.VITE_ENABLE_3D === 'true') {
-    const routes3DPath = path.join(addon3DRoot, 'server', '3dRoutes.ts');
+    const compiledRoutesPath = path.resolve(process.cwd(), 'dist-server', '3dRoutes.cjs');
+    const localRoutesPath = path.join(addon3DRoot, 'server', '3dRoutes.ts');
+    const bundledRoutesPath = path.resolve(process.cwd(), 'packages', 'mistwalker-3d', 'server', '3dRoutes.ts');
+    const routes3DPath =
+      process.env.NODE_ENV === 'production' && fs.existsSync(compiledRoutesPath)
+        ? compiledRoutesPath
+        : fs.existsSync(localRoutesPath)
+        ? localRoutesPath
+        : bundledRoutesPath;
     if (fs.existsSync(routes3DPath)) {
       try {
         const { pathToFileURL } = await import('url');
         const mod3d = await import(/* @vite-ignore */ pathToFileURL(routes3DPath).href);
-        if (typeof mod3d.create3DRouter === 'function') {
-          app.use('/api/3d', mod3d.create3DRouter({
-            aiAssetsDir: path.join(dungeon3dAssetsDir, 'ai'),
-          }));
-          console.log('[MistWalker 3D] Local add-on routes mounted at /api/3d');
+        const createRouter = mod3d.create3DRouter || mod3d.default?.create3DRouter;
+        if (typeof createRouter === 'function') {
+          const aiDir = fs.existsSync(dungeon3dAssetsDir)
+            ? path.join(dungeon3dAssetsDir, 'ai')
+            : path.resolve(process.cwd(), 'uploads', 'dungeon3d_ai');
+          app.use('/api/3d', createRouter({ aiAssetsDir: aiDir }));
+          console.log('[MistWalker 3D] Add-on routes mounted at /api/3d');
         }
       } catch (err) {
-        console.warn('[MistWalker 3D] Could not mount local 3dRoutes.ts:', err);
+        console.warn('[MistWalker 3D] Could not mount 3dRoutes:', err);
       }
     }
   }

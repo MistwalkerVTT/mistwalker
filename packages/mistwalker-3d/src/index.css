@@ -1,0 +1,281 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap');
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+@keyframes shake {
+  0% { transform: translate3d(0, 0, 0) rotate(0deg); }
+  10% { transform: translate3d(-10px, -6px, 0) rotate(-1.5deg); }
+  20% { transform: translate3d(12px, 8px, 0) rotate(2deg); }
+  30% { transform: translate3d(-14px, 6px, 0) rotate(-1.8deg); }
+  40% { transform: translate3d(10px, -8px, 0) rotate(1.4deg); }
+  50% { transform: translate3d(-8px, 8px, 0) rotate(-1deg); }
+  60% { transform: translate3d(8px, -6px, 0) rotate(0.8deg); }
+  70% { transform: translate3d(-6px, 4px, 0) rotate(-0.5deg); }
+  80% { transform: translate3d(4px, -3px, 0) rotate(0.3deg); }
+  90% { transform: translate3d(-2px, 2px, 0) rotate(0deg); }
+  100% { transform: translate3d(0, 0, 0) rotate(0deg); }
+}
+
+@keyframes crit-flash {
+  0% { opacity: 0; transform: scale(0.98); }
+  20% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1.02); }
+}
+
+.animate-shake {
+  animation: shake 0.6s cubic-bezier(.36,.07,.19,.97) both;
+}
+
+.animate-crit-flash {
+  animation: crit-flash 0.6s ease-out forwards;
+}
+
+/* Global Scrollbar Theme */
+html, body { background-color: #0c0d10; color: #d4d4d8; }
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: #0a0a0a; }
+::-webkit-scrollbar-thumb { background: #27272a; border-radius: 4px; }
+::-webkit-scrollbar-thumb:hover { background: #3f3f46; }
+
+*::-webkit-scrollbar {
+  width: 6px !important;
+  height: 6px !important;
+}
+
+*::-webkit-scrollbar-track {
+  background: #18181b !important; /* zinc-900 */
+  border-radius: 10px !important;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: #3f3f46 !important; /* zinc-700 */
+  border-radius: 10px !important;
+  border: 1px solid #18181b !important; /* zinc-900 */
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: #52525b !important; /* zinc-600 */
+}
+
+/* Emerald variant for tokens menu */
+.custom-scrollbar-emerald::-webkit-scrollbar-thumb {
+  background: rgba(16, 185, 129, 0.5) !important; /* emerald-500/50 */
+}
+
+.sidebar-scrollbar::-webkit-scrollbar {
+  width: 4px !important;
+}
+.sidebar-scrollbar::-webkit-scrollbar-track {
+  background: transparent !important;
+}
+.sidebar-scrollbar::-webkit-scrollbar-thumb {
+  background: #3f3f46 !important;
+  border-radius: 4px !important;
+}
+.sidebar-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: #71717a !important;
+}
+
+.custom-scrollbar-emerald::-webkit-scrollbar-thumb:hover {
+  background: #10b981 !important; /* emerald-500 */
+}
+
+/* Orange variant for effects menu */
+.custom-scrollbar-orange::-webkit-scrollbar-thumb {
+  background: rgba(249, 115, 22, 0.5) !important; /* orange-500/50 */
+}
+
+.custom-scrollbar-orange::-webkit-scrollbar-thumb:hover {
+  background: #f97316 !important; /* orange-500 */
+}
+
+/* Red variant for conditions menu */
+.custom-scrollbar-red::-webkit-scrollbar-thumb {
+  background: rgba(239, 68, 68, 0.5) !important; /* red-500/50 */
+}
+
+.custom-scrollbar-red::-webkit-scrollbar-thumb:hover {
+  background: #ef4444 !important; /* red-500 */
+}
+
+/* Purple variant for dice history */
+.custom-scrollbar-purple::-webkit-scrollbar-thumb {
+  background: rgba(168, 85, 247, 0.5) !important; /* purple-500/50 */
+}
+
+.custom-scrollbar-purple::-webkit-scrollbar-thumb:hover {
+  background: #a855f7 !important; /* purple-500 */
+}
+
+/* Firefox support */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #3f3f46 #18181b;
+}
+
+.custom-scrollbar-emerald {
+  scrollbar-color: #10b981 #18181b;
+}
+
+.custom-scrollbar-orange {
+  scrollbar-color: #f97316 #18181b;
+}
+
+.custom-scrollbar-hide::-webkit-scrollbar {
+  display: none;
+}
+.custom-scrollbar-hide {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Ensure Konva canvas elements maintain native pixel dimensions without CSS stretching */
+.konvajs-content canvas {
+  max-width: none !important;
+  max-height: none !important;
+  touch-action: none;
+}
+
+/* Mobile Touch & Safe Area Optimizations */
+html, body {
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+}
+
+/* Ensure VTT spell and effect overlay videos are never shrunk by Tailwind preflight */
+#mistwalker-dom-effects-overlay-viewport video,
+#mistwalker-dom-effects-overlay-world video {
+  max-width: none !important;
+  max-height: none !important;
+  pointer-events: none !important;
+}
+
+
+/* Smooth fade-in and fade-out animations for teleport gateways & spell effects */
+@keyframes effect-fade-in-out {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.65); }
+  18% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  75% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(0.65); }
+}
+
+.animate-effect-fade-portal {
+  animation: effect-fade-in-out 3.5s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+/* Glowing token halo (pulsing + gentle float) */
+@keyframes token-halo-glow {
+  0%, 100% { opacity: 0.85; filter: brightness(1) drop-shadow(0 0 4px rgba(251, 191, 36, 0.6)); margin-top: 0; }
+  50% { opacity: 1; filter: brightness(1.35) drop-shadow(0 0 10px rgba(253, 224, 71, 0.9)); margin-top: -3px; }
+}
+
+.animate-token-halo {
+  animation: token-halo-glow 2.6s ease-in-out infinite;
+}
+
+/* Battle Arena Video Game Feel FX */
+@keyframes arena-fct-float {
+  0% {
+    opacity: 0;
+    transform: translate3d(-50%, 0, 0) scale(0.6);
+  }
+  15% {
+    opacity: 1;
+    transform: translate3d(-50%, -22px, 0) scale(1.15);
+  }
+  30% {
+    transform: translate3d(-50%, -32px, 0) scale(1);
+  }
+  75% {
+    opacity: 1;
+    transform: translate3d(-50%, -55px, 0) scale(0.95);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-50%, -75px, 0) scale(0.8);
+  }
+}
+
+.animate-arena-fct {
+  animation: arena-fct-float 1.25s cubic-bezier(0.18, 0.89, 0.32, 1.28) forwards;
+}
+
+@keyframes shake-light {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  20% { transform: translate3d(-3px, 2px, 0); }
+  40% { transform: translate3d(3px, -2px, 0); }
+  60% { transform: translate3d(-2px, -2px, 0); }
+  80% { transform: translate3d(2px, 2px, 0); }
+}
+
+.animate-shake-light {
+  animation: shake-light 0.2s ease-in-out both;
+}
+
+@keyframes shake-medium {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  15% { transform: translate3d(-6px, 4px, 0); }
+  30% { transform: translate3d(6px, -5px, 0); }
+  50% { transform: translate3d(-5px, 3px, 0); }
+  70% { transform: translate3d(4px, -3px, 0); }
+  85% { transform: translate3d(-2px, 2px, 0); }
+}
+
+.animate-shake-medium {
+  animation: shake-medium 0.35s ease-in-out both;
+}
+
+@keyframes shake-heavy {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  10% { transform: translate3d(-12px, 8px, 0) rotate(-1deg); }
+  25% { transform: translate3d(10px, -8px, 0) rotate(1deg); }
+  40% { transform: translate3d(-8px, 6px, 0) rotate(-0.5deg); }
+  60% { transform: translate3d(7px, -5px, 0) rotate(0.5deg); }
+  80% { transform: translate3d(-4px, 3px, 0); }
+}
+
+.animate-shake-heavy {
+  animation: shake-heavy 0.45s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+@keyframes vignette-pulse {
+  0% { opacity: 0; }
+  25% { opacity: 0.9; }
+  100% { opacity: 0; }
+}
+
+.animate-vignette-pulse {
+  animation: vignette-pulse 0.7s ease-out forwards;
+}
+
+@keyframes turn-banner-swoop {
+  0% {
+    opacity: 0;
+    transform: translate3d(-50%, -40px, 0) scale(0.85);
+  }
+  20% {
+    opacity: 1;
+    transform: translate3d(-50%, 0, 0) scale(1.05);
+  }
+  30% {
+    transform: translate3d(-50%, 0, 0) scale(1);
+  }
+  85% {
+    opacity: 1;
+    transform: translate3d(-50%, 0, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-50%, -20px, 0) scale(0.9);
+  }
+}
+
+.animate-turn-banner-swoop {
+  animation: turn-banner-swoop 1.8s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
