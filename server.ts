@@ -455,6 +455,37 @@ async function startServer() {
     }
   });
 
+  // Optional @mistwalker/3d AI tile & Wall Forge routes (mounted before /api 404 catch-all)
+  if (process.env.VITE_ENABLE_3D === 'true') {
+    const addon3DRootEarly = path.resolve(process.cwd(), '../Mistwalker 3D');
+    const dungeon3dAssetsDirEarly = path.join(addon3DRootEarly, 'public', 'assets', 'dungeon3d');
+    const compiledRoutesPath = path.resolve(process.cwd(), 'dist-server', '3dRoutes.cjs');
+    const localRoutesPath = path.join(addon3DRootEarly, 'server', '3dRoutes.ts');
+    const bundledRoutesPath = path.resolve(process.cwd(), 'packages', 'mistwalker-3d', 'server', '3dRoutes.ts');
+    const routes3DPath =
+      process.env.NODE_ENV === 'production' && fs.existsSync(compiledRoutesPath)
+        ? compiledRoutesPath
+        : fs.existsSync(localRoutesPath)
+        ? localRoutesPath
+        : bundledRoutesPath;
+    if (fs.existsSync(routes3DPath)) {
+      try {
+        const { pathToFileURL } = await import('url');
+        const mod3d = await import(/* @vite-ignore */ pathToFileURL(routes3DPath).href);
+        const createRouter = mod3d.create3DRouter || mod3d.default?.create3DRouter;
+        if (typeof createRouter === 'function') {
+          const aiDir = fs.existsSync(dungeon3dAssetsDirEarly)
+            ? path.join(dungeon3dAssetsDirEarly, 'ai')
+            : path.resolve(process.cwd(), 'uploads', 'dungeon3d_ai');
+          apiRouter.use('/3d', createRouter({ aiAssetsDir: aiDir }));
+          console.log('[MistWalker 3D] Add-on routes mounted at /api/3d');
+        }
+      } catch (err) {
+        console.warn('[MistWalker 3D] Could not mount 3dRoutes:', err);
+      }
+    }
+  }
+
   // Mount API router
   app.use("/api", apiRouter);
 
@@ -1270,34 +1301,7 @@ async function startServer() {
     }));
   }
 
-  // Optional @mistwalker/3d AI tile & Wall Forge routes (active when VITE_ENABLE_3D=true locally or on Render)
-  if (process.env.VITE_ENABLE_3D === 'true') {
-    const compiledRoutesPath = path.resolve(process.cwd(), 'dist-server', '3dRoutes.cjs');
-    const localRoutesPath = path.join(addon3DRoot, 'server', '3dRoutes.ts');
-    const bundledRoutesPath = path.resolve(process.cwd(), 'packages', 'mistwalker-3d', 'server', '3dRoutes.ts');
-    const routes3DPath =
-      process.env.NODE_ENV === 'production' && fs.existsSync(compiledRoutesPath)
-        ? compiledRoutesPath
-        : fs.existsSync(localRoutesPath)
-        ? localRoutesPath
-        : bundledRoutesPath;
-    if (fs.existsSync(routes3DPath)) {
-      try {
-        const { pathToFileURL } = await import('url');
-        const mod3d = await import(/* @vite-ignore */ pathToFileURL(routes3DPath).href);
-        const createRouter = mod3d.create3DRouter || mod3d.default?.create3DRouter;
-        if (typeof createRouter === 'function') {
-          const aiDir = fs.existsSync(dungeon3dAssetsDir)
-            ? path.join(dungeon3dAssetsDir, 'ai')
-            : path.resolve(process.cwd(), 'uploads', 'dungeon3d_ai');
-          app.use('/api/3d', createRouter({ aiAssetsDir: aiDir }));
-          console.log('[MistWalker 3D] Add-on routes mounted at /api/3d');
-        }
-      } catch (err) {
-        console.warn('[MistWalker 3D] Could not mount 3dRoutes:', err);
-      }
-    }
-  }
+  // (3D /api/3d routes are mounted earlier on apiRouter before the /api/* 404 catch-all)
 
   // Vite middleware for development
   if (process.env.NODE_ENV !== "production") {
