@@ -169,6 +169,7 @@ export interface WallSegment {
   blocksLight?: boolean;
   blocksSight?: boolean;
   blocksMovement?: boolean;
+  rpMeta?: import('./types/rpEngine').DoorRpMeta;
 }
 
 export type SceneLightLevel = 'bright' | 'dim' | 'darkness';

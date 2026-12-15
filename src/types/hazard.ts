@@ -1,6 +1,8 @@
 // src/types/hazard.ts
 // Definition of environmental hazards and unsafe zones for AI navigation and campaign play
 
+import type { TrapRpMeta } from './rpEngine';
+
 export type HazardType =
   | 'lava'
   | 'chasm_fall'
@@ -42,6 +44,7 @@ export interface HazardZone {
   bypassRules?: HazardBypassRules;
   color?: string;           // Visual border/fill accent
   visibleToPlayers?: boolean;
+  rpMeta?: TrapRpMeta;
 }
 
 export interface HazardPresetDefinition {
