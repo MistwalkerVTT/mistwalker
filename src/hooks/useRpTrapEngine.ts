@@ -44,6 +44,7 @@ export function useRpTrapEngine(options: UseRpTrapEngineOptions = {}) {
   });
   const [activeRuling, setActiveRuling] = useState<RpRuling | null>(null);
   const [history, setHistory] = useState<RpResolutionResult[]>([]);
+  const [attemptsByTarget, setAttemptsByTarget] = useState<Record<string, number>>({});
 
   const setDiceMode = useCallback((mode: SessionDiceMode) => {
     setDiceModeState(mode);
@@ -72,21 +73,35 @@ export function useRpTrapEngine(options: UseRpTrapEngineOptions = {}) {
   const triggerAction = useCallback(
     (character: RpCharacterSnapshot, quickAction: RpQuickAction, intentText?: string, overrideTarget?: RpTarget) => {
       const target = overrideTarget || selectedTarget;
+      const priorAttempts = attemptsByTarget[target.id] ?? 0;
       const ruling = adjudicateRpAction({
         target,
         character,
         quickAction,
         intentText,
+        priorAttempts,
       });
       setActiveRuling(ruling);
       return ruling;
     },
-    [selectedTarget]
+    [selectedTarget, attemptsByTarget]
   );
 
   const handleResolve = useCallback(
     (result: RpResolutionResult) => {
       setHistory((prev) => [result, ...prev].slice(0, 50));
+
+      const targetId = result.ruling.target.id;
+      if (result.outcome === 'failure' || result.outcome === 'auto_fail') {
+        setAttemptsByTarget((prev) => ({ ...prev, [targetId]: (prev[targetId] ?? 0) + 1 }));
+      } else if (result.outcome === 'success' || result.outcome === 'partial' || result.outcome === 'auto_success') {
+        setAttemptsByTarget((prev) => {
+          if (!prev[targetId]) return prev;
+          const next = { ...prev };
+          delete next[targetId];
+          return next;
+        });
+      }
 
       for (const mutation of result.appliedMutations) {
         switch (mutation.type) {
@@ -148,5 +163,7 @@ export function useRpTrapEngine(options: UseRpTrapEngineOptions = {}) {
     handleResolve,
     closeRuling,
     history,
+    attemptsByTarget,
+    currentTargetAttempts: attemptsByTarget[selectedTarget.id] ?? 0,
   };
 }

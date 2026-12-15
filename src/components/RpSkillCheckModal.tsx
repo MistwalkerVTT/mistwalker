@@ -14,9 +14,10 @@ import type {
   RpCharacterSnapshot,
   RpResolutionResult,
   RpRuling,
+  RpTrapSaveResult,
   SessionDiceMode,
 } from '../types/rpEngine';
-import { getCharacterModifier, resolveRpRuling } from '../services/rpTrapEngine';
+import { getCharacterModifier, resolveRpRuling, resolveTrapSave } from '../services/rpTrapEngine';
 
 interface RpSkillCheckModalProps {
   ruling: RpRuling | null;
@@ -43,6 +44,8 @@ export const RpSkillCheckModal: React.FC<RpSkillCheckModalProps> = ({
   const [manualInput, setManualInput] = useState<string>('');
   const [manualInput2, setManualInput2] = useState<string>('');
   const [result, setResult] = useState<RpResolutionResult | null>(null);
+  const [trapSaveResult, setTrapSaveResult] = useState<RpTrapSaveResult | null>(null);
+  const [manualSaveInput, setManualSaveInput] = useState<string>('');
 
   useEffect(() => {
     if (!ruling) return;
@@ -52,7 +55,19 @@ export const RpSkillCheckModal: React.FC<RpSkillCheckModalProps> = ({
     setManualInput('');
     setManualInput2('');
     setResult(null);
+    setTrapSaveResult(null);
+    setManualSaveInput('');
   }, [ruling, brainMode, isDm]);
+
+  // Escape key closes modal
+  useEffect(() => {
+    if (!ruling) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [ruling, onClose]);
 
   // Auto-resolve immediately when approved & in-game auto-roll is active (or auto_success/auto_fail)
   useEffect(() => {
@@ -356,6 +371,90 @@ export const RpSkillCheckModal: React.FC<RpSkillCheckModalProps> = ({
                   {result.appliedMutations.map((m) => m.label).join(' • ')}
                 </div>
               )}
+
+              {/* Inline Trap Saving Throw & Damage Card (QoL #1) */}
+              {(() => {
+                const triggeredTrap = result.appliedMutations.find((m) => m.type === 'trigger_trap');
+                if (!triggeredTrap) return null;
+                const saveAbility = triggeredTrap.saveAbility ?? 'dex';
+                const saveDc = triggeredTrap.saveDc ?? 14;
+                const damageFormula = triggeredTrap.damageFormula ?? '2d6';
+
+                const runTrapSave = (manualD20?: number) => {
+                  const saveRes = resolveTrapSave({
+                    trapLabel: ruling.target.label,
+                    character,
+                    damageFormula,
+                    saveDc,
+                    saveAbility,
+                    manualD20,
+                  });
+                  setTrapSaveResult(saveRes);
+                };
+
+                return (
+                  <div className="rounded-xl border border-rose-500/40 bg-rose-950/30 p-3.5 space-y-2.5">
+                    <div className="flex items-center justify-between text-xs font-semibold text-rose-200">
+                      <span className="inline-flex items-center gap-1.5">
+                        <ShieldAlert className="w-4 h-4 text-rose-400" />
+                        Trap Triggered! {saveAbility.toUpperCase()} Save (DC {saveDc}) • {damageFormula}
+                      </span>
+                    </div>
+
+                    {!trapSaveResult ? (
+                      <div className="flex flex-wrap items-center gap-2">
+                        {diceMode === 'manual' && (
+                          <form
+                            onSubmit={(e) => {
+                              e.preventDefault();
+                              const val = parseInt(manualSaveInput, 10);
+                              if (!Number.isNaN(val) && val >= 1 && val <= 20) runTrapSave(val);
+                            }}
+                            className="flex items-center gap-1.5 flex-1"
+                          >
+                            <input
+                              type="number"
+                              min={1}
+                              max={20}
+                              required
+                              placeholder="Manual Save d20"
+                              value={manualSaveInput}
+                              onChange={(e) => setManualSaveInput(e.target.value)}
+                              className="w-36 rounded-lg border border-rose-500/40 bg-slate-950 px-2.5 py-1.5 text-xs text-white focus:outline-none"
+                            />
+                            <button
+                              type="submit"
+                              className="rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-500"
+                            >
+                              Apply Save
+                            </button>
+                          </form>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => runTrapSave()}
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-amber-400"
+                        >
+                          <Dices className="w-3.5 h-3.5" />
+                          Roll {saveAbility.toUpperCase()} Save In-Game
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="rounded-lg border border-rose-500/30 bg-slate-950/70 p-2.5 text-xs space-y-1">
+                        <div className="flex items-center justify-between font-semibold">
+                          <span className={trapSaveResult.saved ? 'text-emerald-300' : 'text-rose-300'}>
+                            {trapSaveResult.saved ? 'SAVED (Half Damage)' : 'FAILED SAVE (Full Damage)'}
+                          </span>
+                          <span className="font-mono text-amber-300">
+                            -{trapSaveResult.finalDamage} HP
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-slate-300">{trapSaveResult.narration}</p>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
 
               <div className="flex justify-end">
                 <button

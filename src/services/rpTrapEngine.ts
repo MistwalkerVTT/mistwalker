@@ -525,46 +525,6 @@ function adjudicateTrapAction(
     };
   }
 
-  // 3. Detect / Inspect Trap (Flour, Chalk, Water, Mirror, Investigation)
-  if (
-    quickAction === 'inspect' ||
-    quickAction === 'search_traps' ||
-    !meta.detected ||
-    /\b(inspect|search|look|spot|check|flour|chalk|dust|mirror|water|smoke)\b/i.test(lower)
-  ) {
-    const usesCreativeDetect = /\b(flour|chalk|dust|mirror|water|smoke|candle)\b/i.test(lower);
-    const dc = clampDc(detectDc - (usesCreativeDetect ? 3 : 0));
-    return {
-      id: makeId('ruling'),
-      target: trap,
-      characterName: character.name,
-      actionLabel: usesCreativeDetect ? 'Creative Trap Detection' : 'Inspect Trap',
-      intent: intent || `Inspect ${trap.label}`,
-      resolution: 'require_roll',
-      check: {
-        ability: 'INT',
-        skill: 'Investigation',
-        dc,
-        baseDc: detectDc,
-        advantage: usesCreativeDetect ? 'advantage' : 'normal',
-        reason: usesCreativeDetect
-          ? 'Using flour/chalk/mirror/smoke exposes hidden wires or seams (Advantage, -3 DC).'
-          : 'Investigation check to locate the trigger and disarming mechanism.',
-      },
-      onSuccess: [{ type: 'reveal_trap', targetId: trap.id, label: `Reveal ${trap.label}` }],
-      onFailure: [{ type: 'none', label: 'Trigger mechanism remains unclear' }],
-      narration: {
-        prompt: `${character.name} scans the area around ${trap.label}.`,
-        success: meta.triggerDescription
-          ? `You pinpoint the trap: ${meta.triggerDescription} (Disarm DC ${disarmDc}).`
-          : `You trace the hidden trigger mechanism of ${trap.label} (Disarm DC ${disarmDc}).`,
-        failure: `You cannot make out how ${trap.label} is wired.`,
-      },
-      creativeTag: usesCreativeDetect ? 'Clever Detection (Advantage, -3 DC)' : undefined,
-      usedTokens: false,
-    };
-  }
-
   // 4. Disarm Trap (Thieves' Tools, Jam/Wedge, Cut Wire, Pour Wax/Oil)
   const usesJamOrWedge = /\b(jam|wedge|spike|piton|wax|oil|cut|snip|tie|counterweight)\b/i.test(lower);
   const hasTools = hasThievesTools(character);
