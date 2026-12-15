@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { adjudicateRpAction, resolveRpRuling } from '../services/rpTrapEngine';
+import { adjudicateRpAction, resolveRpRuling, resolveTrapSave } from '../services/rpTrapEngine';
 import type { RpCharacterSnapshot, RpDoorTarget, RpTrapTarget } from '../types/rpEngine';
 
 const rogue: RpCharacterSnapshot = {
@@ -143,5 +143,70 @@ describe('Zero-Token RP Trap & Door Engine', () => {
     expect(typeof result.rollTotal).toBe('number');
     expect(result.rolledVia).toBe('auto');
     expect(['success', 'partial', 'failure']).toContain(result.outcome);
+  });
+
+  it('does NOT grant Advantage when player negates owning a crowbar', () => {
+    const ruling = adjudicateRpAction({
+      target: lockedDoor,
+      character: rogue,
+      intentText: "I don't have a crowbar, so I just kick the door",
+    });
+    expect(ruling.check?.advantage).toBe('normal');
+  });
+
+  it('does NOT grant crowbar Advantage if crowbar is missing from character inventory', () => {
+    const bareRogue: RpCharacterSnapshot = {
+      ...rogue,
+      inventory: ['Dagger'],
+    };
+    const ruling = adjudicateRpAction({
+      target: lockedDoor,
+      character: bareRogue,
+      intentText: 'I wedge a crowbar into the door seam',
+    });
+    expect(ruling.check?.advantage).toBe('normal');
+    expect(ruling.check?.reason).toContain('No crowbar/wedge found in inventory');
+  });
+
+  it('escalates DC by +2 per prior failed attempt and flags critical failure on Nat 1', () => {
+    const ruling = adjudicateRpAction({
+      target: lockedDoor,
+      character: rogue,
+      quickAction: 'pick_lock',
+      priorAttempts: 2,
+    });
+    expect(ruling.check?.dc).toBe(19); // 15 + 4
+    const res = resolveRpRuling({
+      ruling,
+      character: rogue,
+      manualD20: 1,
+      rolledVia: 'manual',
+    });
+    expect(res.outcome).toBe('failure');
+    expect(res.criticalFailure).toBe(true);
+  });
+
+  it('resolves a triggered trap saving throw and halves damage on save', () => {
+    const savedRes = resolveTrapSave({
+      trapLabel: 'Hallway Spike Pit',
+      character: rogue, // DEX +4
+      damageFormula: '2d10',
+      saveDc: 14,
+      saveAbility: 'dex',
+      manualD20: 12, // 12 + 4 = 16 >= 14 (Saved)
+    });
+    expect(savedRes.saved).toBe(true);
+    expect(savedRes.finalDamage).toBe(Math.floor(savedRes.rawDamage / 2));
+
+    const failedRes = resolveTrapSave({
+      trapLabel: 'Hallway Spike Pit',
+      character: rogue,
+      damageFormula: '2d10',
+      saveDc: 14,
+      saveAbility: 'dex',
+      manualD20: 3, // 3 + 4 = 7 < 14 (Failed)
+    });
+    expect(failedRes.saved).toBe(false);
+    expect(failedRes.finalDamage).toBe(failedRes.rawDamage);
   });
 });

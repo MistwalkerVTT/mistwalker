@@ -16,6 +16,7 @@ import type {
   RpRuling,
   RpSkill,
   RpTarget,
+  RpTrapSaveResult,
   RpTrapTarget,
 } from '../types/rpEngine';
 
@@ -71,6 +72,32 @@ function clampDc(dc: number): number {
 }
 
 /**
+ * Checks whether the player's intent affirmatively uses a physical item
+ * (guarding against negation like "I don't have a crowbar") and verifies
+ * the item exists in the character's inventory when inventory is provided.
+ */
+function usesPhysicalItem(
+  lowerIntent: string,
+  itemPattern: RegExp,
+  character: RpCharacterSnapshot
+): { mentioned: boolean; valid: boolean; missingFromInventory: boolean } {
+  const match = lowerIntent.match(itemPattern);
+  if (!match || match.index === undefined) {
+    return { mentioned: false, valid: false, missingFromInventory: false };
+  }
+  // Negation guard: check up to 24 chars before the matched word
+  const prefix = lowerIntent.slice(Math.max(0, match.index - 24), match.index);
+  if (/\b(no|not|without|don['’]?t\s+have|lack|missing)\s+(?:a\s+|any\s+|my\s+)?$/i.test(prefix)) {
+    return { mentioned: false, valid: false, missingFromInventory: false };
+  }
+  if (Array.isArray(character.inventory) && character.inventory.length > 0) {
+    const owned = hasText(character.inventory, itemPattern);
+    return { mentioned: true, valid: owned, missingFromInventory: !owned };
+  }
+  return { mentioned: true, valid: true, missingFromInventory: false };
+}
+
+/**
  * Evaluates a player's action (either a Quick Action or freeform creative text)
  * against a Door, Trap, or Room — 100% locally with ZERO API calls and ZERO tokens.
  */
@@ -79,17 +106,31 @@ export function adjudicateRpAction(params: {
   character: RpCharacterSnapshot;
   quickAction?: RpQuickAction;
   intentText?: string;
+  priorAttempts?: number;
 }): RpRuling {
-  const { target, character, quickAction = 'custom', intentText = '' } = params;
+  const { target, character, quickAction = 'custom', intentText = '', priorAttempts = 0 } = params;
   const cleanIntent = intentText.trim();
 
+  let ruling: RpRuling;
   if (target.kind === 'door') {
-    return adjudicateDoorAction(target, character, quickAction, cleanIntent);
+    ruling = adjudicateDoorAction(target, character, quickAction, cleanIntent);
+  } else if (target.kind === 'trap') {
+    ruling = adjudicateTrapAction(target, character, quickAction, cleanIntent);
+  } else {
+    ruling = adjudicateRoomAction(target, character, quickAction, cleanIntent);
   }
-  if (target.kind === 'trap') {
-    return adjudicateTrapAction(target, character, quickAction, cleanIntent);
+
+  // Retry escalation guard: +2 DC per prior failed attempt on the same target
+  if (priorAttempts > 0 && ruling.check) {
+    const penalty = priorAttempts * 2;
+    ruling.check = {
+      ...ruling.check,
+      dc: clampDc(ruling.check.dc + penalty),
+      reason: `${ruling.check.reason} (+${penalty} DC for ${priorAttempts} prior failed attempt${priorAttempts > 1 ? 's' : ''})`,
+    };
   }
-  return adjudicateRoomAction(target, character, quickAction, cleanIntent);
+
+  return ruling;
 }
 
 function adjudicateDoorAction(
@@ -166,12 +207,16 @@ function adjudicateDoorAction(
 
   // 3. Creative Leverage: Crowbar / Pry / Wedge / Ram
   if (quickAction === 'force_open' || /\b(crowbar|pry|wedge|ram|kick|bash|shoulder|smash|break|force)\b/i.test(lower)) {
-    const usesCrowbar = /\b(crowbar|pry\s*bar|lever|wedge|portable\s*ram)\b/i.test(lower);
-    const usesOil = /\b(oil|grease|lubricate)\b/i.test(lower);
+    const crowbarCheck = usesPhysicalItem(lower, /\b(crowbar|pry\s*bar|lever|wedge|portable\s*ram)\b/i, character);
+    const oilCheck = usesPhysicalItem(lower, /\b(oil|grease|lubricate)\b/i, character);
+    const usesCrowbar = crowbarCheck.valid;
+    const usesOil = oilCheck.valid;
     const dc = clampDc(breakDc - (usesOil ? 2 : 0));
     const advantage: RpAdvantageState = usesCrowbar ? 'advantage' : 'normal';
     const reason = usesCrowbar
       ? 'Leverage with a crowbar/wedge grants Advantage on Athletics.'
+      : crowbarCheck.missingFromInventory
+      ? 'No crowbar/wedge found in inventory — rolling standard Athletics without Advantage.'
       : usesOil
       ? 'Oiling the hinges reduces the Break DC by 2.'
       : `Standard Strength (Athletics) check to force ${door.label}.`;
@@ -675,6 +720,7 @@ export function resolveRpRuling(params: {
   let outcome: RpOutcomeType;
   let appliedMutations: RpMutation[];
   let narration: string;
+  let criticalFailure = false;
 
   if (rollTotal >= check.dc || naturalRoll === 20) {
     outcome = 'success';
@@ -691,8 +737,11 @@ export function resolveRpRuling(params: {
     narration = ruling.narration.partial || ruling.narration.success;
   } else {
     outcome = 'failure';
+    criticalFailure = naturalRoll === 1 || rollTotal <= check.dc - 5;
     appliedMutations = ruling.onFailure;
-    narration = ruling.narration.failure;
+    narration = criticalFailure
+      ? `${ruling.narration.failure} (Critical failure — mechanism jams or escalates!)`
+      : ruling.narration.failure;
   }
 
   return {
@@ -702,9 +751,62 @@ export function resolveRpRuling(params: {
     naturalRoll,
     modifier,
     allRolls,
+    criticalFailure,
     appliedMutations,
     narration,
     rolledVia,
     timestamp: Date.now(),
+  };
+}
+
+/**
+ * Resolves a triggered trap's saving throw and damage (full on fail, half on save)
+ * 100% locally with zero API/token usage.
+ */
+export function resolveTrapSave(params: {
+  trapLabel: string;
+  character: RpCharacterSnapshot;
+  damageFormula?: string;
+  saveDc?: number;
+  saveAbility?: 'dex' | 'con' | 'str';
+  manualD20?: number;
+}): RpTrapSaveResult {
+  const {
+    trapLabel,
+    character,
+    damageFormula = '2d6',
+    saveDc = 14,
+    saveAbility = 'dex',
+    manualD20,
+  } = params;
+
+  const abilityKey = saveAbility.toUpperCase() as RpAbility;
+  const modifier = character.abilityModifiers?.[abilityKey] ?? 0;
+
+  const naturalRoll =
+    typeof manualD20 === 'number' && !Number.isNaN(manualD20)
+      ? Math.max(1, Math.min(20, Math.round(manualD20)))
+      : rollAdvancedDice('1d20').total;
+
+  const saveTotal = naturalRoll + modifier;
+  const saved = saveTotal >= saveDc || naturalRoll === 20;
+
+  const rawDamage = Math.max(1, rollAdvancedDice(damageFormula).total);
+  const finalDamage = saved ? Math.floor(rawDamage / 2) : rawDamage;
+
+  return {
+    trapLabel,
+    saveAbility,
+    saveDc,
+    naturalRoll,
+    modifier,
+    saveTotal,
+    saved,
+    damageFormula,
+    rawDamage,
+    finalDamage,
+    narration: saved
+      ? `${character.name} dives partially clear of ${trapLabel} (Save ${saveTotal} vs DC ${saveDc}) and takes ${finalDamage} damage (halved from ${rawDamage}).`
+      : `${character.name} is caught squarely by ${trapLabel} (Save ${saveTotal} vs DC ${saveDc}) and takes ${finalDamage} damage!`,
   };
 }

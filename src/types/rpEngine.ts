@@ -160,8 +160,23 @@ export interface RpResolutionResult {
   naturalRoll?: number;
   modifier?: number;
   allRolls?: number[];
+  criticalFailure?: boolean;
   appliedMutations: RpMutation[];
   narration: string;
   rolledVia: 'auto' | 'manual' | 'in_game_override' | 'none';
   timestamp: number;
+}
+
+export interface RpTrapSaveResult {
+  trapLabel: string;
+  saveAbility: 'dex' | 'con' | 'str';
+  saveDc: number;
+  naturalRoll: number;
+  modifier: number;
+  saveTotal: number;
+  saved: boolean;
+  damageFormula: string;
+  rawDamage: number;
+  finalDamage: number;
+  narration: string;
 }

@@ -41,6 +41,7 @@ export const RpSkillCheckModal: React.FC<RpSkillCheckModalProps> = ({
   const [editedDc, setEditedDc] = useState<number>(15);
   const [editedAdv, setEditedAdv] = useState<RpAdvantageState>('normal');
   const [manualInput, setManualInput] = useState<string>('');
+  const [manualInput2, setManualInput2] = useState<string>('');
   const [result, setResult] = useState<RpResolutionResult | null>(null);
 
   useEffect(() => {
@@ -49,6 +50,7 @@ export const RpSkillCheckModal: React.FC<RpSkillCheckModalProps> = ({
     setEditedDc(ruling.check?.dc ?? 15);
     setEditedAdv(ruling.check?.advantage ?? 'normal');
     setManualInput('');
+    setManualInput2('');
     setResult(null);
   }, [ruling, brainMode, isDm]);
 
@@ -111,12 +113,22 @@ export const RpSkillCheckModal: React.FC<RpSkillCheckModalProps> = ({
 
   const handleManualSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const parsed = parseInt(manualInput, 10);
-    if (Number.isNaN(parsed) || parsed < 1 || parsed > 20) return;
+    const d1 = parseInt(manualInput, 10);
+    if (Number.isNaN(d1) || d1 < 1 || d1 > 20) return;
+
+    let chosenD20 = d1;
+    const advState = effectiveRuling.check?.advantage ?? 'normal';
+    if (advState !== 'normal') {
+      const d2 = parseInt(manualInput2, 10);
+      if (!Number.isNaN(d2) && d2 >= 1 && d2 <= 20) {
+        chosenD20 = advState === 'advantage' ? Math.max(d1, d2) : Math.min(d1, d2);
+      }
+    }
+
     const res = resolveRpRuling({
       ruling: effectiveRuling,
       character,
-      manualD20: parsed,
+      manualD20: chosenD20,
       rolledVia: 'manual',
     });
     setResult(res);
@@ -271,11 +283,23 @@ export const RpSkillCheckModal: React.FC<RpSkillCheckModalProps> = ({
                   min={1}
                   max={20}
                   required
-                  placeholder="Enter physical d20 (1-20)"
+                  placeholder={effectiveRuling.check.advantage !== 'normal' ? 'Die 1 (1-20)' : 'Enter physical d20 (1-20)'}
                   value={manualInput}
                   onChange={(e) => setManualInput(e.target.value)}
                   className="flex-1 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:border-amber-400 focus:outline-none"
                 />
+                {effectiveRuling.check.advantage !== 'normal' && (
+                  <input
+                    type="number"
+                    min={1}
+                    max={20}
+                    required
+                    placeholder="Die 2 (1-20)"
+                    value={manualInput2}
+                    onChange={(e) => setManualInput2(e.target.value)}
+                    className="flex-1 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:border-amber-400 focus:outline-none"
+                  />
+                )}
                 <span className="text-xs font-mono text-slate-400">
                   {modifier >= 0 ? `+${modifier}` : modifier}
                 </span>
